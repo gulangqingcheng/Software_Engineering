@@ -36,6 +36,8 @@ dist/
 *.tsbuildinfo
 
 # Local caches and generated artifacts
+.tmp_kb_crawl/
+**/.tmp_kb_crawl/
 huggingface_cache/
 .cache/
 logs/
