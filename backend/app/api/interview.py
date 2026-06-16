@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.api.auth import get_current_user
 from app.config import settings
 from app.database import get_db
+from app.models.conversation import Conversation
 from app.models.interview import InterviewSession, InterviewTurn
 from app.models.user import User
 from app.schemas.common import APIResponse, PaginatedResponse
@@ -86,7 +87,7 @@ def _call_llm_json(system_prompt: str, user_prompt: str, max_tokens: int = 1600)
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            temperature=min(settings.LLM_TEMPERATURE, 0.4),
+            temperature=0.0,
             max_tokens=min(settings.LLM_MAX_TOKENS, max_tokens),
             response_format={"type": "json_object"},
         )
@@ -112,6 +113,18 @@ def _generate_question(session: InterviewSession, question_index: int) -> str:
     template = templates[(question_index - 1) % len(templates)]
     difficulty_label = {"easy": "基础", "medium": "进阶", "hard": "深入"}.get(session.difficulty, "进阶")
     return f"第 {question_index} 题（{difficulty_label}）：{template.format(position=session.target_position)}"
+
+
+def _get_conversation(db: Session, conversation_id: int | None, user_id: int) -> Conversation | None:
+    if conversation_id is None:
+        return None
+    conversation = db.query(Conversation).filter(
+        Conversation.id == conversation_id,
+        Conversation.user_id == user_id,
+    ).first()
+    if not conversation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="对话不存在")
+    return conversation
 
 
 def _create_turn(db: Session, session: InterviewSession, question_index: int) -> InterviewTurn:
@@ -264,6 +277,8 @@ def _score_answer_with_llm(
         return None
 
     system_prompt = """你是一位严谨的中文技术面试官。请按固定评分量表评估候选人回答，只输出 JSON。
+必须遵守稳定评分原则：同一个岗位、问题、回答和时长，应给出相同分数；只依据候选人实际回答，不脑补经历；不要因为鼓励候选人而加分。
+每个维度先判断档位再给分：空泛/未回答为 0%-35%，有方向但缺少细节为 36%-59%，基本完整为 60%-74%，具体且有方法/案例为 75%-89%，优秀且有量化结果/权衡/验证为 90%-100%。
 评分量表总分 100：
 1. 岗位相关性 18 分：回答是否贴合目标岗位和问题。
 2. 技术深度 24 分：是否包含准确技术点、实现思路、原因分析、取舍或验证方法。
@@ -316,7 +331,18 @@ suggestion: 一条最优先改进建议。"""
 
 
 def _score_answer(session: InterviewSession, turn: InterviewTurn, request: InterviewAnswerRequest) -> dict[str, Any]:
-    return _score_answer_with_llm(session, turn, request) or _score_answer_locally(session, turn, request)
+    local_result = _score_answer_locally(session, turn, request)
+    llm_result = _score_answer_with_llm(session, turn, request)
+    if not llm_result:
+        return local_result
+    return {
+        **local_result,
+        "evidence": llm_result.get("evidence") or local_result["evidence"],
+        "missing_points": llm_result.get("missing_points") or local_result["missing_points"],
+        "feedback": llm_result.get("feedback") or local_result["feedback"],
+        "suggestion": llm_result.get("suggestion") or local_result["suggestion"],
+        "source": "local_score_llm_feedback",
+    }
 
 
 def _analyze_turn_for_report(session: InterviewSession, turn: InterviewTurn) -> dict[str, Any]:
@@ -346,7 +372,8 @@ def _build_local_report(session: InterviewSession) -> dict[str, Any]:
     answered_turns = [turn for turn in session.turns if turn.answered_at is not None]
     turn_details = [_analyze_turn_for_report(session, turn) for turn in answered_turns]
     scores = [float(turn.score or 0) for turn in answered_turns]
-    total_score = round(sum(scores) / len(scores), 1) if scores else 0.0
+    answered_count = len(scores)
+    total_score = round(sum(scores) / answered_count, 1) if answered_count else 0.0
     dimension_scores = _average_dimensions(turn_details)
 
     low_dimensions = sorted(dimension_scores.items(), key=lambda item: item[1] / DIMENSIONS[item[0]])[:2]
@@ -390,7 +417,7 @@ def _build_local_report(session: InterviewSession) -> dict[str, Any]:
         "total_score": total_score,
         "status": session.status,
         "summary": summary,
-        "score_basis": "总分按六个维度综合计算：岗位相关性18分、技术深度24分、逻辑结构18分、案例与结果18分、表达沟通12分、时间控制10分。时间控制会结合每题回答秒数，通常 60 到 180 秒较合适。",
+        "score_basis": f"总分按已回答题目平均分计算：本次已回答 {answered_count} 道题，每题先按六个维度评分（岗位相关性18分、技术深度24分、逻辑结构18分、案例与结果18分、表达沟通12分、时间控制10分），单题满分100分；最终总分 = 已回答题目分数之和 / 已回答题数。未回答题目不参与平均分，时间控制会结合每题回答秒数，通常60到180秒较合适。",
         "dimension_scores": dimension_scores,
         "turn_performance": [
             {
@@ -467,77 +494,111 @@ def _save_report(db: Session, session: InterviewSession) -> InterviewReportRespo
 
 def _write_docx_report(session: InterviewSession, report: dict[str, Any]) -> BytesIO:
     from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml.ns import qn
     from docx.shared import Pt
 
+    def apply_run_font(run, size: int = 12, bold: bool = False) -> None:
+        run.bold = bold
+        run.font.name = "宋体"
+        run._element.rPr.rFonts.set(qn("w:ascii"), "宋体")
+        run._element.rPr.rFonts.set(qn("w:hAnsi"), "宋体")
+        run._element.rPr.rFonts.set(qn("w:eastAsia"), "宋体")
+        run.font.size = Pt(size)
+
+    def add_plain_paragraph(
+        text: Any,
+        size: int = 12,
+        bold: bool = False,
+        alignment: WD_ALIGN_PARAGRAPH | None = None,
+    ):
+        paragraph = document.add_paragraph()
+        if alignment is not None:
+            paragraph.alignment = alignment
+        run = paragraph.add_run(str(text))
+        apply_run_font(run, size=size, bold=bold)
+        return paragraph
+
+    def set_cell_text(cell, value: Any) -> None:
+        cell.text = str(value)
+        for paragraph in cell.paragraphs:
+            for run in paragraph.runs:
+                apply_run_font(run)
+
     document = Document()
-    for style_name in ["Normal", "Title", "Heading 1", "Heading 2", "Heading 3"]:
-        style = document.styles[style_name]
-        style.font.name = "Times New Roman"
-        style._element.rPr.rFonts.set(qn("w:eastAsia"), "Times New Roman")
-        style.font.size = Pt(12 if style_name == "Normal" else 14)
+    for style in document.styles:
+        if hasattr(style, "font"):
+            style.font.name = "宋体"
+            style._element.rPr.rFonts.set(qn("w:ascii"), "宋体")
+            style._element.rPr.rFonts.set(qn("w:hAnsi"), "宋体")
+            style._element.rPr.rFonts.set(qn("w:eastAsia"), "宋体")
+            style.font.size = Pt(12)
 
-    document.add_heading(f"{session.title} - 面试评估报告", level=0)
-    document.add_paragraph(f"目标岗位：{session.target_position}")
-    document.add_paragraph(f"面试类型：{session.interview_type}    难度：{session.difficulty}")
-    document.add_paragraph(f"综合评分：{report.get('total_score', 0)}/100")
-    document.add_paragraph(f"生成时间：{report.get('generated_at')}")
+    add_plain_paragraph(
+        f"{session.title} - 面试评估报告",
+        size=20,
+        bold=True,
+        alignment=WD_ALIGN_PARAGRAPH.CENTER,
+    )
+    add_plain_paragraph(f"目标岗位：{session.target_position}")
+    add_plain_paragraph(f"面试类型：{session.interview_type}    难度：{session.difficulty}")
+    add_plain_paragraph(f"综合评分：{report.get('total_score', 0)}/100")
+    add_plain_paragraph(f"生成时间：{report.get('generated_at')}")
 
-    document.add_heading("一、评分依据", level=1)
-    document.add_paragraph(report.get("score_basis") or "")
+    add_plain_paragraph("一、评分依据", bold=True)
+    add_plain_paragraph(report.get("score_basis") or "")
 
-    document.add_heading("二、总体评价", level=1)
-    document.add_paragraph(report.get("summary") or "")
+    add_plain_paragraph("二、总体评价", bold=True)
+    add_plain_paragraph(report.get("summary") or "")
 
-    document.add_heading("三、维度得分", level=1)
+    add_plain_paragraph("三、维度得分", bold=True)
     table = document.add_table(rows=1, cols=3)
     table.style = "Table Grid"
     hdr = table.rows[0].cells
-    hdr[0].text = "评分维度"
-    hdr[1].text = "得分"
-    hdr[2].text = "满分"
+    set_cell_text(hdr[0], "评分维度")
+    set_cell_text(hdr[1], "得分")
+    set_cell_text(hdr[2], "满分")
     for name, score in (report.get("dimension_scores") or {}).items():
         row = table.add_row().cells
-        row[0].text = str(name)
-        row[1].text = str(score)
-        row[2].text = str(DIMENSIONS.get(name, ""))
+        set_cell_text(row[0], name)
+        set_cell_text(row[1], score)
+        set_cell_text(row[2], DIMENSIONS.get(name, ""))
 
-    document.add_heading("四、逐题分析", level=1)
+    add_plain_paragraph("四、逐题分析", bold=True)
     for turn in report.get("turn_performance") or []:
-        document.add_heading(f"第 {turn.get('question_index')} 题：{turn.get('score')}/100", level=2)
-        document.add_paragraph(f"题目：{turn.get('question')}")
-        document.add_paragraph(f"回答：{turn.get('answer') or '未记录'}")
+        add_plain_paragraph(f"第 {turn.get('question_index')} 题：{turn.get('score')}/100", bold=True)
+        add_plain_paragraph(f"题目：{turn.get('question')}")
+        add_plain_paragraph(f"回答：{turn.get('answer') or '未记录'}")
         duration = turn.get("answer_duration_seconds")
-        document.add_paragraph(f"回答时长：{duration if duration is not None else '未记录'} 秒")
-        document.add_paragraph(f"评价：{turn.get('feedback')}")
-        document.add_paragraph("评分依据：")
+        add_plain_paragraph(f"回答时长：{duration if duration is not None else '未记录'} 秒")
+        add_plain_paragraph(f"评价：{turn.get('feedback')}")
+        add_plain_paragraph("评分依据：")
         for item in turn.get("evidence") or []:
-            document.add_paragraph(str(item), style="List Bullet")
-        document.add_paragraph("扣分点：")
+            add_plain_paragraph(f"- {item}")
+        add_plain_paragraph("扣分点：")
         for item in turn.get("missing_points") or []:
-            document.add_paragraph(str(item), style="List Bullet")
-        document.add_paragraph(f"改进建议：{turn.get('suggestion')}")
+            add_plain_paragraph(f"- {item}")
+        add_plain_paragraph(f"改进建议：{turn.get('suggestion')}")
 
-    document.add_heading("五、优势与不足", level=1)
-    document.add_paragraph("优势：")
+    add_plain_paragraph("五、优势与不足", bold=True)
+    add_plain_paragraph("优势：")
     for item in report.get("strengths") or []:
-        document.add_paragraph(str(item), style="List Bullet")
-    document.add_paragraph("不足：")
+        add_plain_paragraph(f"- {item}")
+    add_plain_paragraph("不足：")
     for item in report.get("weaknesses") or []:
-        document.add_paragraph(str(item), style="List Bullet")
+        add_plain_paragraph(f"- {item}")
 
-    document.add_heading("六、改进建议与训练计划", level=1)
+    add_plain_paragraph("六、改进建议与训练计划", bold=True)
     for item in report.get("suggestions") or []:
-        document.add_paragraph(str(item), style="List Bullet")
-    document.add_paragraph("训练计划：")
-    for item in report.get("action_plan") or []:
-        document.add_paragraph(str(item), style="List Number")
+        add_plain_paragraph(f"- {item}")
+    add_plain_paragraph("训练计划：")
+    for index, item in enumerate(report.get("action_plan") or [], start=1):
+        add_plain_paragraph(f"{index}. {item}")
 
     output = BytesIO()
     document.save(output)
     output.seek(0)
     return output
-
 
 @router.post("/sessions", response_model=APIResponse[InterviewSessionResponse], summary="创建面试会话")
 async def create_session(
@@ -545,8 +606,10 @@ async def create_session(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    _get_conversation(db, request.conversation_id, current_user.id)
     session = InterviewSession(
         user_id=current_user.id,
+        conversation_id=request.conversation_id,
         title=request.title or f"{request.target_position} AI面试",
         target_position=request.target_position,
         interview_type=request.interview_type,
@@ -564,10 +627,14 @@ async def create_session(
 async def list_sessions(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    conversation_id: int | None = Query(default=None, ge=1),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    _get_conversation(db, conversation_id, current_user.id)
     query = db.query(InterviewSession).filter(InterviewSession.user_id == current_user.id)
+    if conversation_id is not None:
+        query = query.filter(InterviewSession.conversation_id == conversation_id)
     total = query.count()
     sessions = (
         query.order_by(InterviewSession.created_at.desc(), InterviewSession.id.desc())
@@ -674,10 +741,7 @@ async def get_session_report(
     db: Session = Depends(get_db),
 ):
     session = _get_session(db, session_id, current_user.id)
-    if not session.report:
-        report = _save_report(db, session)
-    else:
-        report = InterviewReportResponse.model_validate(session.report)
+    report = _save_report(db, session)
     return APIResponse(data=report)
 
 
@@ -688,10 +752,7 @@ async def download_session_report_docx(
     db: Session = Depends(get_db),
 ):
     session = _get_session(db, session_id, current_user.id)
-    if not session.report:
-        report = _save_report(db, session).model_dump()
-    else:
-        report = session.report
+    report = _save_report(db, session).model_dump()
     output = _write_docx_report(session, report)
     filename = quote(f"{session.title}-面试报告.docx")
     return StreamingResponse(

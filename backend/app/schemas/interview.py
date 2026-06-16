@@ -10,6 +10,7 @@ class InterviewSessionCreateRequest(BaseModel):
     """创建 AI 面试会话请求。"""
 
     title: str | None = Field(default=None, min_length=1, max_length=256, description="面试标题")
+    conversation_id: int | None = Field(default=None, ge=1, description="关联对话ID")
     target_position: str = Field(..., min_length=1, max_length=128, description="目标岗位")
     interview_type: str = Field(default="technical", min_length=1, max_length=64, description="面试类型")
     difficulty: str = Field(default="medium", pattern="^(easy|medium|hard)$", description="难度")
@@ -55,6 +56,7 @@ class InterviewSessionResponse(BaseModel):
 
     id: int
     user_id: int
+    conversation_id: int | None = None
     title: str
     target_position: str
     interview_type: str
