@@ -1,0 +1,22 @@
+import { clearAuth, getAccessToken } from './storage.uts'
+
+export function isLoggedIn(): boolean {
+	return getAccessToken().length > 0
+}
+
+export function ensureLogin(): boolean {
+	if (isLoggedIn()) {
+		return true
+	}
+	uni.reLaunch({
+		url: '/pages/login/login'
+	})
+	return false
+}
+
+export function logoutToLogin() {
+	clearAuth()
+	uni.reLaunch({
+		url: '/pages/login/login'
+	})
+}

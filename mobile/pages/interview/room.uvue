@@ -1,0 +1,388 @@
+<template>
+	<view class="container room-page">
+		<view class="room-header">
+			<view>
+				<text class="room-title">{{ session != null ? session.title : 'AI 面试' }}</text>
+				<text class="room-subtitle">{{ progressText }} · 计时 {{ timerText }}</text>
+			</view>
+			<text v-if="session != null" :class="getStatusClass(session.status)">{{ formatStatus(session.status) }}</text>
+		</view>
+
+		<scroll-view class="chat-scroll" scroll-y>
+			<view class="chat-list">
+				<view v-if="loading && chatItems.length == 0" class="empty-block">正在同步面试内容...</view>
+				<view v-for="item in chatItems" :key="item.key" class="bubble-wrap" :class="item.role == 'user' ? 'bubble-right' : 'bubble-left'">
+					<view class="bubble" :class="item.role">
+						<text class="bubble-role">{{ item.title }}</text>
+						<text class="bubble-text">{{ item.content }}</text>
+						<text v-if="item.extra.length > 0" class="bubble-extra">{{ item.extra }}</text>
+					</view>
+				</view>
+				<view v-if="pendingNextQuestionIndex > 0" class="card next-card">
+					<text class="label">本题评分已完成</text>
+					<text class="section-desc">点击进入下一题后开始计时。</text>
+					<button class="secondary-btn mt-20" @click="advanceToNextQuestion">进入下一题</button>
+				</view>
+				<view v-if="showFinishCard" class="card next-card">
+					<text class="label">全部题目已完成</text>
+					<text class="section-desc">现在可以结束面试并生成完整报告。</text>
+					<button class="primary-btn mt-20" :loading="loading" @click="finishInterview">结束面试并查看报告</button>
+				</view>
+			</view>
+		</scroll-view>
+
+		<view class="input-panel">
+			<textarea
+				v-model="answerText"
+				class="textarea"
+				:disabled="pendingNextQuestionIndex > 0 || activeTurn == null"
+				placeholder="请输入当前题目的文字回答，建议按 STAR 结构组织内容。"
+			/>
+			<view class="action-row">
+				<button class="warn-btn action-btn" :disabled="session == null" :loading="loading" @click="finishInterview">结束面试</button>
+				<button class="primary-btn action-btn" :disabled="activeTurn == null || pendingNextQuestionIndex > 0" :loading="loading" @click="submitAnswer">提交回答</button>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="uts">
+	import { answerInterviewSessionApi, finishInterviewSessionApi, getInterviewSessionDetailApi, startInterviewSessionApi } from '../../api/interview.uts'
+	import { ensureLogin } from '../../utils/session.uts'
+	import { textOf } from '../../utils/storage.uts'
+	import { formatSeconds, formatStatus, getStatusClass } from '../../utils/interview.uts'
+
+	const sessionId = ref(0)
+	const session = ref<any | null>(null)
+	const loading = ref(false)
+	const answerText = ref('')
+	const currentQuestionIndex = ref(1)
+	const pendingNextQuestionIndex = ref(0)
+	const elapsedSeconds = ref(0)
+	const answerStartTime = ref(0)
+	let timerHandle: any = 0
+
+	const activeTurn = computed((): any => {
+		if (session.value == null || pendingNextQuestionIndex.value > 0) {
+			return null
+		}
+		const turns: any[] = session.value.turns != null ? session.value.turns : []
+		for (let i = 0; i < turns.length; i += 1) {
+			const item = turns[i]
+			if (item.answered_at == null && Number(item.question_index) == currentQuestionIndex.value) {
+				return item
+			}
+		}
+		return null
+	})
+
+	const chatItems = computed((): any[] => {
+		if (session.value == null) return []
+		const turns: any[] = session.value.turns != null ? session.value.turns : []
+		const items: any[] = []
+		for (let i = 0; i < turns.length; i += 1) {
+			const turn = turns[i]
+			if (Number(turn.question_index) > currentQuestionIndex.value) {
+				break
+			}
+			items.push({
+				key: `q-${turn.id}`,
+				role: 'assistant',
+				title: `AI 面试官 · 第 ${turn.question_index} 题`,
+				content: textOf(turn.question),
+				extra: Number(turn.question_index) == currentQuestionIndex.value && turn.answered_at == null ? '当前题目' : ''
+			})
+			if (turn.answer_text != null && textOf(turn.answer_text).length > 0) {
+				items.push({
+					key: `a-${turn.id}`,
+					role: 'user',
+					title: '我的回答',
+					content: textOf(turn.answer_text),
+					extra: turn.answer_duration_seconds != null ? `用时 ${turn.answer_duration_seconds} 秒` : ''
+				})
+			}
+			if (turn.feedback != null && textOf(turn.feedback).length > 0) {
+				items.push({
+					key: `f-${turn.id}`,
+					role: 'feedback',
+					title: `评分反馈 · ${turn.score != null ? turn.score : 0} 分`,
+					content: textOf(turn.feedback),
+					extra: turn.suggestion != null ? textOf(turn.suggestion) : ''
+				})
+			}
+		}
+		return items
+	})
+
+	const progressText = computed((): string => {
+		if (session.value == null) return '加载中'
+		const turns: any[] = session.value.turns != null ? session.value.turns : []
+		let answered = 0
+		for (let i = 0; i < turns.length; i += 1) {
+			if (turns[i].answered_at != null) {
+				answered += 1
+			}
+		}
+		const current = pendingNextQuestionIndex.value > 0 ? currentQuestionIndex.value + 1 : currentQuestionIndex.value
+		return `进度 ${answered}/${session.value.question_count} · 当前题号 ${current}`
+	})
+
+	const timerText = computed((): string => formatSeconds(elapsedSeconds.value))
+	const showFinishCard = computed((): boolean => session.value != null && activeTurn.value == null && pendingNextQuestionIndex.value == 0 && session.value.status != 'finished')
+
+	onLoad((query: any) => {
+		sessionId.value = Number(query.sessionId || 0)
+	})
+
+	onShow(() => {
+		if (!ensureLogin()) {
+			return
+		}
+		if (sessionId.value > 0) {
+			loadSession()
+		}
+	})
+
+	onHide(() => {
+		stopTimer()
+	})
+
+	onUnload(() => {
+		stopTimer()
+	})
+
+	function stopTimer() {
+		if (timerHandle != 0) {
+			clearInterval(timerHandle)
+			timerHandle = 0
+		}
+	}
+
+	function startTimer() {
+		stopTimer()
+		answerStartTime.value = Date.now()
+		elapsedSeconds.value = 0
+		timerHandle = setInterval(() => {
+			elapsedSeconds.value = Math.max(0, Math.round((Date.now() - answerStartTime.value) / 1000))
+		}, 1000)
+	}
+
+	function syncCurrentQuestion() {
+		if (session.value == null) return
+		const turns: any[] = session.value.turns != null ? session.value.turns : []
+		let nextIndex = 1
+		for (let i = 0; i < turns.length; i += 1) {
+			const turn = turns[i]
+			if (turn.answered_at == null) {
+				nextIndex = Number(turn.question_index)
+				break
+			}
+			nextIndex = Math.min(Number(turn.question_index) + 1, Number(session.value.question_count))
+		}
+		currentQuestionIndex.value = nextIndex
+		if (session.value.status == 'in_progress' && pendingNextQuestionIndex.value == 0 && activeTurn.value != null) {
+			startTimer()
+		} else {
+			stopTimer()
+		}
+	}
+
+	async function loadSession() {
+		loading.value = true
+		try {
+			let response: any = await getInterviewSessionDetailApi(sessionId.value)
+			let detail: any = response.data != null ? response.data : {}
+			if (detail.status == 'pending') {
+				const started: any = await startInterviewSessionApi(sessionId.value)
+				detail = started.data != null ? started.data : {}
+			}
+			session.value = detail
+			pendingNextQuestionIndex.value = 0
+			syncCurrentQuestion()
+		} catch (error: any) {
+			uni.showToast({ title: error != null && error.message != null ? textOf(error.message) : '加载面试失败', icon: 'none' })
+		} finally {
+			loading.value = false
+		}
+	}
+
+	async function submitAnswer() {
+		if (activeTurn.value == null) {
+			uni.showToast({ title: '当前没有待作答题目', icon: 'none' })
+			return
+		}
+		if (answerText.value.trim().length == 0) {
+			uni.showToast({ title: '请输入回答内容', icon: 'none' })
+			return
+		}
+
+		loading.value = true
+		stopTimer()
+		const submittedQuestionIndex = currentQuestionIndex.value
+		try {
+			const response: any = await answerInterviewSessionApi(sessionId.value, {
+				answer_text: answerText.value.trim(),
+				answer_duration_seconds: elapsedSeconds.value
+			})
+			session.value = response.data != null ? response.data : {}
+			answerText.value = ''
+			if (submittedQuestionIndex < Number(session.value.question_count != null ? session.value.question_count : 0)) {
+				pendingNextQuestionIndex.value = submittedQuestionIndex + 1
+				currentQuestionIndex.value = submittedQuestionIndex
+				elapsedSeconds.value = 0
+			} else {
+				pendingNextQuestionIndex.value = 0
+				syncCurrentQuestion()
+			}
+		} catch (error: any) {
+			startTimer()
+			uni.showToast({ title: error != null && error.message != null ? textOf(error.message) : '提交回答失败', icon: 'none' })
+		} finally {
+			loading.value = false
+		}
+	}
+
+	function advanceToNextQuestion() {
+		currentQuestionIndex.value = pendingNextQuestionIndex.value
+		pendingNextQuestionIndex.value = 0
+		answerText.value = ''
+		startTimer()
+	}
+
+	async function finishInterview() {
+		if (session.value == null) {
+			return
+		}
+		loading.value = true
+		stopTimer()
+		try {
+			await finishInterviewSessionApi(sessionId.value)
+			uni.navigateTo({
+				url: `/pages/interview/report?sessionId=${sessionId.value}`
+			})
+		} catch (error: any) {
+			uni.showToast({ title: error != null && error.message != null ? textOf(error.message) : '生成报告失败', icon: 'none' })
+			if (activeTurn.value != null) {
+				startTimer()
+			}
+		} finally {
+			loading.value = false
+		}
+	}
+</script>
+
+<style>
+	.room-page {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+	}
+
+	.room-header {
+		padding: 22rpx 24rpx;
+		background: #ffffff;
+		box-shadow: 0 10rpx 24rpx rgba(15, 23, 42, 0.05);
+	}
+
+	.room-title {
+		font-size: 34rpx;
+		font-weight: 700;
+		color: #111827;
+	}
+
+	.room-subtitle {
+		margin-top: 10rpx;
+		font-size: 24rpx;
+		color: #64748b;
+	}
+
+	.chat-scroll {
+		flex: 1;
+		padding: 20rpx 24rpx 12rpx;
+		box-sizing: border-box;
+	}
+
+	.chat-list {
+		padding-bottom: 24rpx;
+	}
+
+	.bubble-wrap {
+		display: flex;
+		margin-bottom: 18rpx;
+	}
+
+	.bubble-left {
+		justify-content: flex-start;
+	}
+
+	.bubble-right {
+		justify-content: flex-end;
+	}
+
+	.bubble {
+		width: 580rpx;
+		padding: 22rpx 24rpx;
+		border-radius: 24rpx;
+		box-sizing: border-box;
+	}
+
+	.bubble.assistant {
+		background: #ffffff;
+		color: #0f172a;
+		border-bottom-left-radius: 8rpx;
+	}
+
+	.bubble.user {
+		background: #2563eb;
+		color: #ffffff;
+		border-bottom-right-radius: 8rpx;
+	}
+
+	.bubble.feedback {
+		background: #ecfeff;
+		color: #155e75;
+		border-bottom-left-radius: 8rpx;
+	}
+
+	.bubble-role {
+		font-size: 22rpx;
+		font-weight: 700;
+		opacity: 0.88;
+	}
+
+	.bubble-text {
+		margin-top: 12rpx;
+		font-size: 27rpx;
+		line-height: 1.7;
+	}
+
+	.bubble-extra {
+		margin-top: 10rpx;
+		font-size: 22rpx;
+		line-height: 1.6;
+		opacity: 0.82;
+	}
+
+	.next-card {
+		margin-top: 12rpx;
+	}
+
+	.input-panel {
+		padding: 18rpx 24rpx 28rpx;
+		background: #ffffff;
+		border-top: 2rpx solid #e5e7eb;
+	}
+
+	.action-row {
+		display: flex;
+		margin-top: 16rpx;
+	}
+
+	.action-btn {
+		flex: 1;
+	}
+
+	.warn-btn.action-btn {
+		margin-right: 16rpx;
+	}
+</style>

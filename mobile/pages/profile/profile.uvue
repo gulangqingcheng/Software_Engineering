@@ -1,0 +1,218 @@
+<template>
+	<scroll-view class="container" scroll-y>
+		<view class="page-shell">
+			<view class="card">
+				<text class="section-title">个人中心</text>
+				<text class="section-desc">管理账户、服务地址和个人资料。</text>
+
+				<view class="info-row mt-24">
+					<text class="info-label">用户名</text>
+					<text class="info-value">{{ userInfo.username.length > 0 ? userInfo.username : '--' }}</text>
+				</view>
+				<view class="info-row mt-16">
+					<text class="info-label">邮箱</text>
+					<text class="info-value">{{ userInfo.email.length > 0 ? userInfo.email : '未设置' }}</text>
+				</view>
+				<view class="info-row mt-16">
+					<text class="info-label">角色</text>
+					<text class="info-value">{{ userInfo.role.length > 0 ? userInfo.role : 'user' }}</text>
+				</view>
+			</view>
+
+			<view class="card mt-24">
+				<text class="section-title">服务与 AI 设置</text>
+				<view class="field-block mt-24">
+					<text class="label">服务地址</text>
+					<input v-model="apiBaseUrl" class="input" placeholder="如 http://127.0.0.1:8000/api" />
+				</view>
+				<view class="toggle-box mt-24">
+					<view class="toggle-copy">
+						<text class="label">允许 AI 使用个人资料</text>
+						<text class="toggle-desc">会影响面试配置页的默认值。</text>
+					</view>
+					<switch :checked="allowAiUse" color="#2563eb" @change="handleAiToggle" />
+				</view>
+			</view>
+
+			<view class="card mt-24">
+				<text class="section-title">求职资料</text>
+				<view class="field-block mt-24">
+					<text class="label">目标岗位</text>
+					<input v-model="profile.target_position" class="input" placeholder="如：后端开发工程师" />
+				</view>
+				<view class="field-block mt-24">
+					<text class="label">目标城市</text>
+					<input v-model="profile.target_city" class="input" placeholder="如：上海 / 杭州" />
+				</view>
+				<view class="field-block mt-24">
+					<text class="label">学校 / 专业</text>
+					<input v-model="profile.university" class="input" placeholder="学校名称" />
+					<input v-model="profile.major" class="input mt-16" placeholder="专业名称" />
+				</view>
+				<view class="field-block mt-24">
+					<text class="label">技能</text>
+					<textarea v-model="profile.skills" class="textarea" placeholder="用逗号分隔你的技能关键词"></textarea>
+				</view>
+				<view class="field-block mt-24">
+					<text class="label">经历摘要</text>
+					<textarea v-model="profile.internship_experience" class="textarea" placeholder="填写项目、竞赛、实习或科研经历"></textarea>
+				</view>
+				<button class="primary-btn mt-32" :loading="saving" @click="saveProfile">保存资料</button>
+				<button class="warn-btn mt-20" @click="logout">退出登录</button>
+			</view>
+		</view>
+	</scroll-view>
+</template>
+
+<script setup lang="uts">
+	import { getProfileApi, toggleAiUseApi, updateProfileApi } from '../../api/profile.uts'
+	import { getApiBaseUrl, getUserInfo, setApiBaseUrl, setUserInfo, textOf } from '../../utils/storage.uts'
+	import { ensureLogin, logoutToLogin } from '../../utils/session.uts'
+
+	const saving = ref(false)
+	const allowAiUse = ref(true)
+	const apiBaseUrl = ref(getApiBaseUrl())
+
+	const userInfo = reactive({
+		username: '',
+		email: '',
+		role: ''
+	})
+
+	const profile = reactive({
+		target_position: '',
+		target_city: '',
+		university: '',
+		major: '',
+		skills: '',
+		internship_experience: ''
+	})
+
+	onShow(() => {
+		if (!ensureLogin()) {
+			return
+		}
+		apiBaseUrl.value = getApiBaseUrl()
+		const localUser: any = getUserInfo()
+		if (localUser != null) {
+			userInfo.username = localUser.username != null ? textOf(localUser.username) : ''
+			userInfo.email = localUser.email != null ? textOf(localUser.email) : ''
+			userInfo.role = localUser.role != null ? textOf(localUser.role) : ''
+		}
+		loadProfile()
+	})
+
+	async function loadProfile() {
+		try {
+			const response: any = await getProfileApi()
+			const data: any = response.data != null ? response.data : {}
+			const detail: any = data.profile != null ? data.profile : {}
+			userInfo.username = data.username != null ? textOf(data.username) : userInfo.username
+			userInfo.email = data.email != null ? textOf(data.email) : userInfo.email
+			userInfo.role = data.role != null ? textOf(data.role) : userInfo.role
+			setUserInfo(data)
+			allowAiUse.value = detail.allow_ai_use !== false
+			profile.target_position = detail.target_position != null ? textOf(detail.target_position) : ''
+			profile.target_city = detail.target_city != null ? textOf(detail.target_city) : ''
+			profile.university = detail.university != null ? textOf(detail.university) : ''
+			profile.major = detail.major != null ? textOf(detail.major) : ''
+			profile.skills = detail.skills != null ? textOf(detail.skills) : ''
+			profile.internship_experience = detail.internship_experience != null ? textOf(detail.internship_experience) : ''
+		} catch (error: any) {
+			uni.showToast({ title: error != null && error.message != null ? textOf(error.message) : '加载资料失败', icon: 'none' })
+		}
+	}
+
+	async function handleAiToggle(event: any) {
+		const next = !!event.detail.value
+		try {
+			await toggleAiUseApi({
+				allow_ai_use: next
+			})
+			allowAiUse.value = next
+			uni.showToast({
+				title: next ? '已开启' : '已关闭',
+				icon: 'none'
+			})
+		} catch (error: any) {
+			uni.showToast({ title: error != null && error.message != null ? textOf(error.message) : '更新失败', icon: 'none' })
+		}
+	}
+
+	async function saveProfile() {
+		if (apiBaseUrl.value.trim().length == 0) {
+			uni.showToast({ title: '服务地址不能为空', icon: 'none' })
+			return
+		}
+		saving.value = true
+		try {
+			setApiBaseUrl(apiBaseUrl.value)
+			await updateProfileApi({
+				target_position: profile.target_position,
+				target_city: profile.target_city,
+				university: profile.university,
+				major: profile.major,
+				skills: profile.skills,
+				internship_experience: profile.internship_experience
+			})
+			uni.showToast({
+				title: '保存成功',
+				icon: 'success'
+			})
+		} catch (error: any) {
+			uni.showToast({ title: error != null && error.message != null ? textOf(error.message) : '保存失败', icon: 'none' })
+		} finally {
+			saving.value = false
+		}
+	}
+
+	function logout() {
+		logoutToLogin()
+	}
+</script>
+
+<style>
+	.info-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.info-label {
+		font-size: 26rpx;
+		color: #64748b;
+	}
+
+	.info-value {
+		max-width: 420rpx;
+		font-size: 28rpx;
+		font-weight: 600;
+		color: #111827;
+		text-align: right;
+	}
+
+	.field-block {
+		width: 100%;
+	}
+
+	.toggle-box {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		padding: 24rpx;
+		border-radius: 24rpx;
+		background: #f8fafc;
+	}
+
+	.toggle-copy {
+		flex: 1;
+		margin-right: 24rpx;
+	}
+
+	.toggle-desc {
+		margin-top: 10rpx;
+		font-size: 22rpx;
+		line-height: 1.7;
+		color: #94a3b8;
+	}
+</style>

@@ -1,0 +1,13 @@
+import { get, put } from './request.uts'
+
+export function getProfileApi(): Promise<any> {
+	return get('/v1/profile/me')
+}
+
+export function updateProfileApi(data: any): Promise<any> {
+	return put('/v1/profile/me', data)
+}
+
+export function toggleAiUseApi(data: any): Promise<any> {
+	return put('/v1/profile/ai-toggle', data)
+}

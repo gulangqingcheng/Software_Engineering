@@ -1,0 +1,9 @@
+import { get, post } from './request.uts'
+
+export function loginApi(data: any): Promise<any> {
+	return post('/v1/auth/login', data, false)
+}
+
+export function getCurrentUserApi(): Promise<any> {
+	return get('/v1/auth/me')
+}

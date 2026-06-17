@@ -1,0 +1,68 @@
+{
+	"pages": [
+		{
+			"path": "pages/login/login",
+			"style": {
+				"navigationBarTitleText": "登录",
+				"navigationStyle": "custom"
+			}
+		},
+		{
+			"path": "pages/home/home",
+			"style": {
+				"navigationBarTitleText": "首页"
+			}
+		},
+		{
+			"path": "pages/interview/setup",
+			"style": {
+				"navigationBarTitleText": "面试配置"
+			}
+		},
+		{
+			"path": "pages/interview/room",
+			"style": {
+				"navigationBarTitleText": "AI 面试"
+			}
+		},
+		{
+			"path": "pages/interview/report",
+			"style": {
+				"navigationBarTitleText": "面试报告"
+			}
+		},
+		{
+			"path": "pages/profile/profile",
+			"style": {
+				"navigationBarTitleText": "个人中心"
+			}
+		}
+	],
+	"tabBar": {
+		"color": "#64748b",
+		"selectedColor": "#2563eb",
+		"backgroundColor": "#ffffff",
+		"borderStyle": "black",
+		"list": [
+			{
+				"pagePath": "pages/home/home",
+				"text": "首页"
+			},
+			{
+				"pagePath": "pages/interview/setup",
+				"text": "面试"
+			},
+			{
+				"pagePath": "pages/profile/profile",
+				"text": "我的"
+			}
+		]
+	},
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "智能面试助手",
+		"navigationBarBackgroundColor": "#ffffff",
+		"backgroundColor": "#f3f6fb"
+	},
+	"uniIdRouter": {}
+}

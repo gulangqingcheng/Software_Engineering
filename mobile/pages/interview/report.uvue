@@ -1,0 +1,189 @@
+<template>
+	<scroll-view class="container" scroll-y>
+		<view class="page-shell">
+			<view v-if="report != null" class="card report-hero">
+				<view class="score-badge">
+					<text class="score-number">{{ report.total_score }}</text>
+					<text class="score-label">{{ scoreLevel(Number(report.total_score || 0)) }}</text>
+				</view>
+				<view class="report-copy">
+					<text class="section-title">面试报告</text>
+					<text class="section-desc">{{ report.summary }}</text>
+					<text v-if="report.score_basis != null" class="basis-text">评分依据：{{ report.score_basis }}</text>
+				</view>
+			</view>
+
+			<view v-if="report != null" class="card mt-24">
+				<text class="section-title">逐题得分与反馈</text>
+				<view v-for="item in report.turn_performance" :key="item.question_index" class="report-item">
+					<view class="row-between">
+						<text class="question-title">第 {{ item.question_index }} 题</text>
+						<text class="question-score">{{ item.score }} 分</text>
+					</view>
+					<text class="question-body mt-12">{{ item.question }}</text>
+					<text class="question-meta mt-12">反馈：{{ item.feedback }}</text>
+					<text class="question-meta mt-12">建议：{{ item.suggestion }}</text>
+				</view>
+			</view>
+
+			<view v-if="report != null" class="card mt-24">
+				<text class="section-title">改进建议</text>
+				<view v-if="report.suggestions != null && report.suggestions.length > 0">
+					<text v-for="(item, index) in report.suggestions" :key="index" class="bullet-line">{{ index + 1 }}. {{ item }}</text>
+				</view>
+				<view v-else class="empty-block">当前没有额外建议。</view>
+			</view>
+
+			<view class="card mt-24">
+				<view class="row-between">
+					<view>
+						<text class="section-title">历史面试记录</text>
+						<text class="section-desc">支持继续查看其他场次报告。</text>
+					</view>
+				</view>
+				<view v-if="historyLoading" class="empty-block">正在加载历史记录...</view>
+				<view v-else-if="historyList.length == 0" class="empty-block">还没有其他历史记录。</view>
+				<view v-else>
+					<view v-for="item in historyList" :key="item.id" class="history-item" @click="openHistory(item)">
+						<view class="row-between">
+							<text class="session-title">{{ item.title }}</text>
+							<text :class="getStatusClass(item.status)">{{ formatStatus(item.status) }}</text>
+						</view>
+						<text class="session-meta">{{ item.target_position }} · {{ formatDateTime(item.created_at) }}</text>
+					</view>
+				</view>
+			</view>
+		</view>
+	</scroll-view>
+</template>
+
+<script setup lang="uts">
+	import { getInterviewReportApi, listInterviewSessionsApi } from '../../api/interview.uts'
+	import { ensureLogin } from '../../utils/session.uts'
+	import { textOf } from '../../utils/storage.uts'
+	import { formatDateTime, formatStatus, getStatusClass, normalizeSessionList, scoreLevel } from '../../utils/interview.uts'
+
+	const sessionId = ref(0)
+	const report = ref<any | null>(null)
+	const historyList = ref<any[]>([])
+	const historyLoading = ref(false)
+
+	onLoad((query: any) => {
+		sessionId.value = Number(query.sessionId || 0)
+	})
+
+	onShow(() => {
+		if (!ensureLogin()) {
+			return
+		}
+		if (sessionId.value > 0) {
+			loadReport()
+			loadHistory()
+		}
+	})
+
+	async function loadReport() {
+		try {
+			const response: any = await getInterviewReportApi(sessionId.value)
+			report.value = response.data != null ? response.data : null
+		} catch (error: any) {
+			uni.showToast({ title: error != null && error.message != null ? textOf(error.message) : '加载报告失败', icon: 'none' })
+		}
+	}
+
+	async function loadHistory() {
+		historyLoading.value = true
+		try {
+			const response: any = await listInterviewSessionsApi(1, 20)
+			const sessions = normalizeSessionList(response.data)
+			historyList.value = sessions.filter((item: any) => item.status == 'finished')
+		} catch (error: any) {
+			uni.showToast({ title: error != null && error.message != null ? textOf(error.message) : '加载历史记录失败', icon: 'none' })
+		} finally {
+			historyLoading.value = false
+		}
+	}
+
+	function openHistory(item: any) {
+		if (Number(item.id) == sessionId.value) {
+			return
+		}
+		uni.navigateTo({
+			url: `/pages/interview/report?sessionId=${item.id}`
+		})
+	}
+</script>
+
+<style>
+	.report-hero {
+		display: flex;
+		align-items: flex-start;
+	}
+
+	.score-badge {
+		width: 180rpx;
+		height: 180rpx;
+		margin-right: 24rpx;
+		border-radius: 32rpx;
+		background: #2563eb;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		color: #ffffff;
+		flex-shrink: 0;
+	}
+
+	.score-number {
+		font-size: 58rpx;
+		font-weight: 700;
+	}
+
+	.score-label {
+		margin-top: 8rpx;
+		font-size: 24rpx;
+	}
+
+	.report-copy {
+		flex: 1;
+	}
+
+	.basis-text {
+		margin-top: 16rpx;
+		font-size: 22rpx;
+		line-height: 1.6;
+		color: #64748b;
+	}
+
+	.report-item,
+	.history-item {
+		padding: 24rpx 0;
+		border-bottom: 2rpx solid #edf2f7;
+	}
+
+	.report-item:last-child,
+	.history-item:last-child {
+		border-bottom: 0;
+		padding-bottom: 0;
+	}
+
+	.question-title {
+		font-size: 28rpx;
+		font-weight: 700;
+		color: #111827;
+	}
+
+	.question-score {
+		font-size: 28rpx;
+		font-weight: 700;
+		color: #2563eb;
+	}
+
+	.question-body,
+	.question-meta,
+	.bullet-line {
+		font-size: 24rpx;
+		line-height: 1.7;
+		color: #475569;
+	}
+</style>

@@ -1,0 +1,162 @@
+<template>
+	<view class="container login-page">
+		<view class="page-shell">
+			<view class="hero">
+				<image class="hero-logo" src="/static/logo.png" mode="aspectFill"></image>
+				<text class="hero-title">智能面试助手</text>
+				<text class="hero-subtitle">移动端 AI 面试流程：登录、创建、作答、评分、查看报告</text>
+			</view>
+
+			<view class="card">
+				<view class="field-block">
+					<text class="label">用户名</text>
+					<input v-model="username" class="input" placeholder="请输入用户名" />
+				</view>
+				<view class="field-block mt-24">
+					<text class="label">密码</text>
+					<input v-model="password" class="input" password placeholder="请输入密码" />
+				</view>
+				<view class="field-block mt-24">
+					<view class="row-between">
+						<text class="label">服务地址</text>
+						<text class="text-muted small-link" @click="resetServerUrl">恢复默认</text>
+					</view>
+					<input v-model="serverUrl" class="input" placeholder="如 http://127.0.0.1:8000/api" />
+					<text class="helper-text">真机调试时请改成电脑局域网 IP，例如 `http://192.168.x.x:8000/api`</text>
+				</view>
+				<view v-if="errorMessage.length > 0" class="error-box mt-24">
+					<text>{{ errorMessage }}</text>
+				</view>
+				<button class="primary-btn mt-32" :loading="loading" @click="handleLogin">登录</button>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="uts">
+	import { loginApi } from '../../api/auth.uts'
+	import { getApiBaseUrl, resetApiBaseUrl, setApiBaseUrl, setAuth, setUserInfo, textOf } from '../../utils/storage.uts'
+	import { isLoggedIn } from '../../utils/session.uts'
+
+	const username = ref('')
+	const password = ref('')
+	const serverUrl = ref(getApiBaseUrl())
+	const loading = ref(false)
+	const errorMessage = ref('')
+
+	onShow(() => {
+		serverUrl.value = getApiBaseUrl()
+		if (isLoggedIn()) {
+			uni.switchTab({
+				url: '/pages/home/home'
+			})
+		}
+	})
+
+	function resetServerUrl() {
+		resetApiBaseUrl()
+		serverUrl.value = getApiBaseUrl()
+	}
+
+	async function handleLogin() {
+		if (username.value.trim().length < 3) {
+			uni.showToast({ title: '请输入正确的用户名', icon: 'none' })
+			return
+		}
+		if (password.value.trim().length < 6) {
+			uni.showToast({ title: '密码至少 6 位', icon: 'none' })
+			return
+		}
+		if (serverUrl.value.trim().length == 0) {
+			uni.showToast({ title: '请填写服务地址', icon: 'none' })
+			return
+		}
+
+		loading.value = true
+		errorMessage.value = ''
+		setApiBaseUrl(serverUrl.value)
+
+		try {
+			const response: any = await loginApi({
+				username: username.value.trim(),
+				password: password.value
+			})
+			const payload: any = response.data != null ? response.data : {}
+			const accessToken = payload.access_token != null ? textOf(payload.access_token) : ''
+			const refreshToken = payload.refresh_token != null ? textOf(payload.refresh_token) : ''
+			const userInfo = payload.user != null ? payload.user : {}
+			setAuth(accessToken, refreshToken)
+			setUserInfo(userInfo)
+			uni.showToast({
+				title: '登录成功',
+				icon: 'success'
+			})
+			setTimeout(() => {
+				uni.switchTab({
+					url: '/pages/home/home'
+				})
+			}, 300)
+		} catch (error: any) {
+			errorMessage.value = error != null && error.message != null ? textOf(error.message) : '登录失败，请检查服务地址和账号信息'
+		} finally {
+			loading.value = false
+		}
+	}
+</script>
+
+<style>
+	.login-page {
+		background: #eff6ff;
+		height: 100%;
+	}
+
+	.hero {
+		padding: 60rpx 20rpx 48rpx;
+		text-align: center;
+	}
+
+	.hero-logo {
+		width: 132rpx;
+		height: 132rpx;
+		border-radius: 32rpx;
+		box-shadow: 0 18rpx 46rpx rgba(37, 99, 235, 0.2);
+	}
+
+	.hero-title {
+		margin-top: 24rpx;
+		font-size: 48rpx;
+		font-weight: 700;
+		color: #0f172a;
+	}
+
+	.hero-subtitle {
+		margin-top: 18rpx;
+		font-size: 26rpx;
+		line-height: 1.7;
+		color: #64748b;
+	}
+
+	.field-block {
+		width: 100%;
+	}
+
+	.error-box {
+		padding: 20rpx 22rpx;
+		border-radius: 20rpx;
+		background: #fef2f2;
+		color: #b91c1c;
+		font-size: 25rpx;
+		line-height: 1.6;
+	}
+
+	.helper-text {
+		margin-top: 12rpx;
+		font-size: 22rpx;
+		line-height: 1.6;
+		color: #94a3b8;
+	}
+
+	.small-link {
+		font-size: 24rpx;
+	}
+</style>

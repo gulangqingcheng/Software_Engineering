@@ -1,0 +1,80 @@
+export const INTERVIEW_TYPES = [
+	{ label: '技术面试', value: 'technical' },
+	{ label: '行为面试', value: 'behavioral' },
+	{ label: '综合面试', value: 'comprehensive' }
+]
+
+export const DIFFICULTY_OPTIONS = [
+	{ label: '基础', value: 'easy' },
+	{ label: '进阶', value: 'medium' },
+	{ label: '高难', value: 'hard' }
+]
+
+export const ANSWER_MODE_OPTIONS = [
+	{ label: '文字回答', value: 'text' },
+	{ label: '语音预留', value: 'audio' }
+]
+
+export function formatInterviewType(type: string): string {
+	if (type == 'technical') return '技术面试'
+	if (type == 'behavioral') return '行为面试'
+	if (type == 'comprehensive') return '综合面试'
+	return type
+}
+
+export function formatDifficulty(type: string): string {
+	if (type == 'easy') return '基础'
+	if (type == 'medium') return '进阶'
+	if (type == 'hard') return '高难'
+	return type
+}
+
+export function formatStatus(status: string): string {
+	if (status == 'pending') return '待开始'
+	if (status == 'in_progress') return '进行中'
+	if (status == 'finished') return '已完成'
+	return status
+}
+
+export function getStatusClass(status: string): string {
+	if (status == 'pending') return 'status-tag status-pending'
+	if (status == 'finished') return 'status-tag status-finished'
+	return 'status-tag status-progress'
+}
+
+export function formatDateTime(value: string): string {
+	if (value.length == 0) return '--'
+	try {
+		const date = new Date(value)
+		const year = date.getFullYear()
+		const month = String(date.getMonth() + 1).padStart(2, '0')
+		const day = String(date.getDate()).padStart(2, '0')
+		const hour = String(date.getHours()).padStart(2, '0')
+		const minute = String(date.getMinutes()).padStart(2, '0')
+		return `${year}-${month}-${day} ${hour}:${minute}`
+	} catch (e) {
+		return value
+	}
+}
+
+export function formatSeconds(total: number): string {
+	const safe = total > 0 ? total : 0
+	const minute = String(Math.floor(safe / 60)).padStart(2, '0')
+	const second = String(safe % 60).padStart(2, '0')
+	return `${minute}:${second}`
+}
+
+export function scoreLevel(score: number): string {
+	if (score >= 85) return '优秀'
+	if (score >= 70) return '良好'
+	if (score >= 60) return '合格'
+	return '待提升'
+}
+
+export function normalizeSessionList(payload: any): any[] {
+	if (payload == null) return []
+	if (Array.isArray(payload)) return payload
+	if (payload.data != null && Array.isArray(payload.data)) return payload.data
+	if (payload.items != null && Array.isArray(payload.items)) return payload.items
+	return []
+}

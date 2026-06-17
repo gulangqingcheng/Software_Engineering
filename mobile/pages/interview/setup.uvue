@@ -1,0 +1,235 @@
+<template>
+	<scroll-view class="container" scroll-y>
+		<view class="page-shell">
+			<view class="card">
+				<text class="section-title">面试配置</text>
+				<text class="section-desc">支持岗位、类型、难度、题量、回答方式以及是否结合个人资料。</text>
+
+				<view class="field-block mt-32">
+					<text class="label">目标岗位</text>
+					<input v-model="form.target_position" class="input" placeholder="例如：前端开发工程师" />
+				</view>
+
+				<view class="field-block mt-24">
+					<text class="label">面试类型</text>
+					<view class="chip-row">
+						<text
+							v-for="item in interviewTypes"
+							:key="item.value"
+							:class="form.interview_type == item.value ? 'chip active' : 'chip'"
+							@click="form.interview_type = item.value"
+						>
+							{{ item.label }}
+						</text>
+					</view>
+				</view>
+
+				<view class="field-block mt-24">
+					<text class="label">难度</text>
+					<view class="chip-row">
+						<text
+							v-for="item in difficultyOptions"
+							:key="item.value"
+							:class="form.difficulty == item.value ? 'chip active' : 'chip'"
+							@click="form.difficulty = item.value"
+						>
+							{{ item.label }}
+						</text>
+					</view>
+				</view>
+
+				<view class="field-block mt-24">
+					<text class="label">题目数量</text>
+					<view class="counter-row mt-16">
+						<button class="counter-btn" @click="changeQuestionCount(-1)">-</button>
+						<text class="counter-value">{{ form.question_count }}</text>
+						<button class="counter-btn" @click="changeQuestionCount(1)">+</button>
+					</view>
+				</view>
+
+				<view class="field-block mt-24">
+					<text class="label">回答方式</text>
+					<view class="chip-row">
+						<text
+							v-for="item in answerModeOptions"
+							:key="item.value"
+							:class="form.answer_mode == item.value ? 'chip active' : 'chip'"
+							@click="pickAnswerMode(item.value)"
+						>
+							{{ item.label }}
+						</text>
+					</view>
+					<text class="helper-text">当前联调主链路以文字回答为主，语音模式先保留字段与 UI 占位。</text>
+				</view>
+
+				<view class="toggle-box mt-24">
+					<view class="toggle-copy">
+						<text class="label">是否结合个人资料</text>
+						<text class="toggle-desc">打开后会同步用户画像中的 AI 使用开关。</text>
+					</view>
+					<switch :checked="combineProfile" color="#2563eb" @change="handleCombineChange" />
+				</view>
+
+				<button class="primary-btn mt-32" :loading="loading" @click="createInterview">创建并进入面试</button>
+			</view>
+		</view>
+	</scroll-view>
+</template>
+
+<script setup lang="uts">
+	import { createInterviewSessionApi, startInterviewSessionApi } from '../../api/interview.uts'
+	import { getProfileApi, toggleAiUseApi } from '../../api/profile.uts'
+	import { ANSWER_MODE_OPTIONS, DIFFICULTY_OPTIONS, INTERVIEW_TYPES } from '../../utils/interview.uts'
+	import { ensureLogin } from '../../utils/session.uts'
+	import { textOf } from '../../utils/storage.uts'
+
+	const loading = ref(false)
+	const combineProfile = ref(true)
+	const answerModeOptions = ANSWER_MODE_OPTIONS
+	const difficultyOptions = DIFFICULTY_OPTIONS
+	const interviewTypes = INTERVIEW_TYPES
+	const profileLoaded = ref(false)
+
+	const form = reactive({
+		target_position: '前端开发工程师',
+		interview_type: 'technical',
+		difficulty: 'medium',
+		question_count: 5,
+		answer_mode: 'text'
+	})
+
+	onShow(() => {
+		if (!ensureLogin()) {
+			return
+		}
+		if (profileLoaded.value == false) {
+			loadProfilePreference()
+		}
+	})
+
+	async function loadProfilePreference() {
+		try {
+			const response: any = await getProfileApi()
+			const data: any = response.data != null ? response.data : {}
+			const profile: any = data.profile != null ? data.profile : {}
+			if (profile.target_position != null && textOf(profile.target_position).trim().length > 0) {
+				form.target_position = textOf(profile.target_position)
+			}
+			combineProfile.value = profile.allow_ai_use !== false
+		} catch (error) {
+		} finally {
+			profileLoaded.value = true
+		}
+	}
+
+	function changeQuestionCount(step: number) {
+		const next = form.question_count + step
+		if (next < 1 || next > 10) {
+			return
+		}
+		form.question_count = next
+	}
+
+	function pickAnswerMode(value: string) {
+		form.answer_mode = value
+		if (value == 'audio') {
+			uni.showToast({
+				title: '当前版本先以文字联调为主',
+				icon: 'none'
+			})
+		}
+	}
+
+	function handleCombineChange(event: any) {
+		combineProfile.value = !!event.detail.value
+	}
+
+	async function createInterview() {
+		if (form.target_position.trim().length == 0) {
+			uni.showToast({ title: '请填写目标岗位', icon: 'none' })
+			return
+		}
+
+		loading.value = true
+		try {
+			await toggleAiUseApi({
+				allow_ai_use: combineProfile.value
+			})
+
+			const created: any = await createInterviewSessionApi({
+				title: `${form.target_position.trim()} AI 面试`,
+				target_position: form.target_position.trim(),
+				interview_type: form.interview_type,
+				difficulty: form.difficulty,
+				question_count: form.question_count,
+				answer_mode: form.answer_mode
+			})
+
+			const createdData: any = created.data != null ? created.data : {}
+			const sessionId = createdData.id != null ? Number(createdData.id) : 0
+			await startInterviewSessionApi(sessionId)
+			uni.navigateTo({
+				url: `/pages/interview/room?sessionId=${sessionId}`
+			})
+		} catch (error: any) {
+			uni.showToast({ title: error != null && error.message != null ? textOf(error.message) : '创建面试失败', icon: 'none' })
+		} finally {
+			loading.value = false
+		}
+	}
+</script>
+
+<style>
+	.field-block {
+		width: 100%;
+	}
+
+	.counter-row {
+		display: flex;
+		align-items: center;
+	}
+
+	.counter-btn {
+		width: 84rpx;
+		height: 84rpx;
+		line-height: 84rpx;
+		border-radius: 20rpx;
+		background: #eff6ff;
+		color: #1d4ed8;
+		font-size: 40rpx;
+		font-weight: 700;
+		border: 0;
+		margin-right: 24rpx;
+	}
+
+	.counter-value {
+		min-width: 96rpx;
+		margin-right: 24rpx;
+		text-align: center;
+		font-size: 40rpx;
+		font-weight: 700;
+		color: #0f172a;
+	}
+
+	.toggle-box {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		padding: 24rpx;
+		border-radius: 24rpx;
+		background: #f8fafc;
+	}
+
+	.toggle-copy {
+		flex: 1;
+		margin-right: 24rpx;
+	}
+
+	.toggle-desc,
+	.helper-text {
+		margin-top: 10rpx;
+		font-size: 22rpx;
+		line-height: 1.7;
+		color: #94a3b8;
+	}
+</style>

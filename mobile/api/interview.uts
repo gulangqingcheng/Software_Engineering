@@ -1,0 +1,29 @@
+import { get, post } from './request.uts'
+
+export function createInterviewSessionApi(data: any): Promise<any> {
+	return post('/v1/interview/sessions', data)
+}
+
+export function listInterviewSessionsApi(page: number = 1, pageSize: number = 20): Promise<any> {
+	return get(`/v1/interview/sessions?page=${page}&page_size=${pageSize}`)
+}
+
+export function getInterviewSessionDetailApi(sessionId: number): Promise<any> {
+	return get(`/v1/interview/sessions/${sessionId}`)
+}
+
+export function startInterviewSessionApi(sessionId: number): Promise<any> {
+	return post(`/v1/interview/sessions/${sessionId}/start`)
+}
+
+export function answerInterviewSessionApi(sessionId: number, data: any): Promise<any> {
+	return post(`/v1/interview/sessions/${sessionId}/answer`, data)
+}
+
+export function finishInterviewSessionApi(sessionId: number): Promise<any> {
+	return post(`/v1/interview/sessions/${sessionId}/finish`)
+}
+
+export function getInterviewReportApi(sessionId: number): Promise<any> {
+	return get(`/v1/interview/sessions/${sessionId}/report`)
+}

@@ -1,0 +1,67 @@
+export const ACCESS_TOKEN_KEY = 'mobile_access_token'
+export const REFRESH_TOKEN_KEY = 'mobile_refresh_token'
+export const USER_INFO_KEY = 'mobile_user_info'
+export const API_BASE_URL_KEY = 'mobile_api_base_url'
+
+function asText(value: any): string {
+	if (value == null) {
+		return ''
+	}
+	return '' + value
+}
+
+export function textOf(value: any): string {
+	return asText(value)
+}
+
+export function getAccessToken(): string {
+	return asText(uni.getStorageSync(ACCESS_TOKEN_KEY))
+}
+
+export function getRefreshToken(): string {
+	return asText(uni.getStorageSync(REFRESH_TOKEN_KEY))
+}
+
+export function setAuth(accessToken: string, refreshToken: string) {
+	uni.setStorageSync(ACCESS_TOKEN_KEY, accessToken)
+	uni.setStorageSync(REFRESH_TOKEN_KEY, refreshToken)
+}
+
+export function clearAuth() {
+	uni.removeStorageSync(ACCESS_TOKEN_KEY)
+	uni.removeStorageSync(REFRESH_TOKEN_KEY)
+	uni.removeStorageSync(USER_INFO_KEY)
+}
+
+export function getUserInfo(): any | null {
+	const value = uni.getStorageSync(USER_INFO_KEY)
+	if (value == null) {
+		return null
+	}
+	return value
+}
+
+export function setUserInfo(userInfo: any) {
+	uni.setStorageSync(USER_INFO_KEY, userInfo)
+}
+
+export function getApiBaseUrl(): string {
+	const saved = uni.getStorageSync(API_BASE_URL_KEY)
+	if (saved == null) {
+		return 'http://127.0.0.1:8000/api'
+	}
+	const value = '' + saved
+	if (value.length > 0) {
+		return value.replace(/\/+$/, '')
+	}
+	return 'http://127.0.0.1:8000/api'
+}
+
+export function setApiBaseUrl(url: string) {
+	const normalized = url.trim().replace(/\/+$/, '')
+	uni.setStorageSync(API_BASE_URL_KEY, normalized)
+}
+
+export function resetApiBaseUrl() {
+	uni.removeStorageSync(API_BASE_URL_KEY)
+}

@@ -1,0 +1,182 @@
+<script setup lang="uts">
+	onLaunch(() => {
+		console.log('Interview mobile app launch')
+	})
+
+	onAppShow(() => {
+		console.log('Interview mobile app show')
+	})
+
+	onAppHide(() => {
+		console.log('Interview mobile app hide')
+	})
+</script>
+
+<style>
+	.container {
+		height: 100%;
+		box-sizing: border-box;
+	}
+
+	.page-shell {
+		padding: 32rpx 24rpx 40rpx;
+	}
+
+	.card {
+		background: #ffffff;
+		border-radius: 28rpx;
+		padding: 28rpx;
+		box-sizing: border-box;
+		box-shadow: 0 16rpx 48rpx rgba(15, 23, 42, 0.08);
+	}
+
+	.section-title {
+		font-size: 36rpx;
+		font-weight: 700;
+		color: #111827;
+	}
+
+	.section-desc {
+		margin-top: 10rpx;
+		font-size: 24rpx;
+		line-height: 1.6;
+		color: #6b7280;
+	}
+
+	.label {
+		font-size: 26rpx;
+		font-weight: 600;
+		color: #334155;
+	}
+
+	.input,
+	.textarea {
+		width: 100%;
+		margin-top: 14rpx;
+		padding: 20rpx 22rpx;
+		border-radius: 20rpx;
+		background: #f8fafc;
+		border: 2rpx solid #dbe5f1;
+		box-sizing: border-box;
+		color: #111827;
+		font-size: 28rpx;
+	}
+
+	.textarea {
+		min-height: 220rpx;
+	}
+
+	.primary-btn,
+	.secondary-btn,
+	.warn-btn,
+	.ghost-btn {
+		height: 88rpx;
+		line-height: 88rpx;
+		border-radius: 22rpx;
+		font-size: 30rpx;
+		font-weight: 600;
+		border: 0;
+	}
+
+	.primary-btn {
+		background: #2563eb;
+		color: #ffffff;
+	}
+
+	.secondary-btn {
+		background: #e0ecff;
+		color: #1d4ed8;
+	}
+
+	.warn-btn {
+		background: #fee2e2;
+		color: #b91c1c;
+	}
+
+	.ghost-btn {
+		height: 76rpx;
+		line-height: 76rpx;
+		background: #ffffff;
+		color: #2563eb;
+		border: 2rpx solid #bfdbfe;
+	}
+
+	.chip-row {
+		display: flex;
+		flex-wrap: wrap;
+		margin-top: 16rpx;
+	}
+
+	.chip {
+		padding: 16rpx 24rpx;
+		margin-right: 16rpx;
+		margin-bottom: 16rpx;
+		border-radius: 999rpx;
+		background: #eff6ff;
+		color: #475569;
+		font-size: 26rpx;
+		border: 2rpx solid #dbeafe;
+	}
+
+	.chip.active {
+		background: #2563eb;
+		color: #ffffff;
+		border-color: #2563eb;
+	}
+
+	.row {
+		display: flex;
+		align-items: center;
+	}
+
+	.row-between {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.mt-12 { margin-top: 12rpx; }
+	.mt-16 { margin-top: 16rpx; }
+	.mt-20 { margin-top: 20rpx; }
+	.mt-24 { margin-top: 24rpx; }
+	.mt-32 { margin-top: 32rpx; }
+	.mt-40 { margin-top: 40rpx; }
+
+	.text-muted {
+		color: #64748b;
+	}
+
+	.text-light {
+		color: #94a3b8;
+	}
+
+	.empty-block {
+		padding: 56rpx 24rpx;
+		text-align: center;
+		color: #94a3b8;
+		font-size: 26rpx;
+		line-height: 1.7;
+	}
+
+	.status-tag {
+		padding: 8rpx 18rpx;
+		border-radius: 999rpx;
+		font-size: 22rpx;
+		font-weight: 600;
+	}
+
+	.status-pending {
+		background: #e0f2fe;
+		color: #0369a1;
+	}
+
+	.status-progress {
+		background: #dcfce7;
+		color: #15803d;
+	}
+
+	.status-finished {
+		background: #ede9fe;
+		color: #6d28d9;
+	}
+</style>

@@ -1,0 +1,25 @@
+# 依赖与本地安装缓存
+node_modules/
+
+# HBuilderX / uni-app 本地生成物
+unpackage/
+.hbuilderx/
+
+# 编辑器和系统文件
+.DS_Store
+Thumbs.db
+*.log
+err.txt
+
+# 保留源码与项目配置文件：
+# App.uvue
+# main.uts
+# index.html
+# manifest.json
+# pages.json
+# platformConfig.json
+# uni.scss
+# api/
+# pages/
+# static/
+# utils/

@@ -1,0 +1,202 @@
+<template>
+	<scroll-view class="container" scroll-y>
+		<view class="page-shell">
+			<view class="welcome-banner">
+				<view>
+					<text class="welcome-title">你好，{{ displayName }}</text>
+					<text class="welcome-desc">继续你的 AI 面试练习，移动端已经打通登录、建场、答题和报告查看。</text>
+				</view>
+				<button class="ghost-btn banner-btn" @click="goSetup">开始面试</button>
+			</view>
+
+			<view class="stats-grid mt-24">
+				<view class="card stat-card stat-card-gap">
+					<text class="stat-label">总面试数</text>
+					<text class="stat-value">{{ totalSessions }}</text>
+				</view>
+				<view class="card stat-card stat-card-gap">
+					<text class="stat-label">已完成</text>
+					<text class="stat-value">{{ finishedSessions }}</text>
+				</view>
+				<view class="card stat-card">
+					<text class="stat-label">进行中</text>
+					<text class="stat-value">{{ activeSessions }}</text>
+				</view>
+			</view>
+
+			<view class="card mt-24">
+				<view class="row-between">
+					<view>
+						<text class="section-title">最近面试</text>
+						<text class="section-desc">点击继续作答或查看已经生成的报告。</text>
+					</view>
+					<text class="server-tip">接口：{{ currentApiBase }}</text>
+				</view>
+				<view v-if="loading" class="empty-block">正在加载面试记录...</view>
+				<view v-else-if="sessions.length == 0" class="empty-block">
+					还没有面试记录，去面试配置页创建第一场 AI 面试吧。
+				</view>
+				<view v-else>
+					<view v-for="item in sessions" :key="item.id" class="session-item" @click="openSession(item)">
+						<view class="row-between">
+							<text class="session-title">{{ item.title }}</text>
+							<text :class="getStatusClass(item.status)">{{ formatStatus(item.status) }}</text>
+						</view>
+						<text class="session-meta">{{ item.target_position }} · {{ formatInterviewType(item.interview_type) }} · {{ formatDifficulty(item.difficulty) }}</text>
+						<view class="row-between mt-16">
+							<text class="text-muted">题量 {{ item.question_count }} · 创建于 {{ formatDateTime(item.created_at) }}</text>
+							<text class="link-text">{{ item.status == 'finished' ? '查看报告' : '继续面试' }}</text>
+						</view>
+					</view>
+				</view>
+			</view>
+		</view>
+	</scroll-view>
+</template>
+
+<script setup lang="uts">
+	import { listInterviewSessionsApi } from '../../api/interview.uts'
+	import { getUserInfo, getApiBaseUrl, textOf } from '../../utils/storage.uts'
+	import { ensureLogin } from '../../utils/session.uts'
+	import { formatDateTime, formatDifficulty, formatInterviewType, formatStatus, getStatusClass, normalizeSessionList } from '../../utils/interview.uts'
+
+	const sessions = ref<any[]>([])
+	const loading = ref(false)
+	const displayName = ref('同学')
+	const currentApiBase = ref(getApiBaseUrl())
+
+	const totalSessions = computed((): number => sessions.value.length)
+	const finishedSessions = computed((): number => sessions.value.filter((item: any) => item.status == 'finished').length)
+	const activeSessions = computed((): number => sessions.value.filter((item: any) => item.status == 'in_progress').length)
+
+	onShow(() => {
+		if (!ensureLogin()) {
+			return
+		}
+		const userInfo: any = getUserInfo()
+		if (userInfo != null && userInfo.username != null) {
+			displayName.value = textOf(userInfo.username)
+		}
+		currentApiBase.value = getApiBaseUrl()
+		loadSessions()
+	})
+
+	async function loadSessions() {
+		loading.value = true
+		try {
+			const response: any = await listInterviewSessionsApi(1, 10)
+			sessions.value = normalizeSessionList(response.data)
+		} catch (error: any) {
+			uni.showToast({ title: error != null && error.message != null ? textOf(error.message) : '加载面试记录失败', icon: 'none' })
+		} finally {
+			loading.value = false
+		}
+	}
+
+	function goSetup() {
+		uni.switchTab({
+			url: '/pages/interview/setup'
+		})
+	}
+
+	function openSession(item: any) {
+		const targetUrl = item.status == 'finished'
+			? `/pages/interview/report?sessionId=${item.id}`
+			: `/pages/interview/room?sessionId=${item.id}`
+		uni.navigateTo({
+			url: targetUrl
+		})
+	}
+</script>
+
+<style>
+	.container {
+		height: 100%;
+	}
+
+	.welcome-banner {
+		background: #1d4ed8;
+		border-radius: 32rpx;
+		padding: 34rpx 30rpx;
+		color: #ffffff;
+	}
+
+	.welcome-title {
+		font-size: 40rpx;
+		font-weight: 700;
+	}
+
+	.welcome-desc {
+		margin-top: 14rpx;
+		font-size: 24rpx;
+		line-height: 1.7;
+		color: rgba(255, 255, 255, 0.88);
+	}
+
+	.banner-btn {
+		margin-top: 24rpx;
+	}
+
+	.stats-grid {
+		display: flex;
+	}
+
+	.stat-card {
+		flex: 1;
+		padding: 24rpx;
+	}
+
+	.stat-card-gap {
+		margin-right: 16rpx;
+	}
+
+	.stat-label {
+		font-size: 24rpx;
+		color: #64748b;
+	}
+
+	.stat-value {
+		margin-top: 14rpx;
+		font-size: 44rpx;
+		font-weight: 700;
+		color: #0f172a;
+	}
+
+	.server-tip {
+		max-width: 240rpx;
+		font-size: 20rpx;
+		line-height: 1.5;
+		color: #94a3b8;
+		text-align: right;
+	}
+
+	.session-item {
+		padding: 24rpx 0;
+		border-bottom: 2rpx solid #edf2f7;
+	}
+
+	.session-item:last-child {
+		border-bottom: 0;
+		padding-bottom: 0;
+	}
+
+	.session-title {
+		max-width: 440rpx;
+		font-size: 30rpx;
+		font-weight: 700;
+		color: #111827;
+	}
+
+	.session-meta {
+		margin-top: 14rpx;
+		font-size: 24rpx;
+		line-height: 1.6;
+		color: #64748b;
+	}
+
+	.link-text {
+		color: #2563eb;
+		font-size: 24rpx;
+		font-weight: 600;
+	}
+</style>
