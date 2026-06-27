@@ -256,21 +256,8 @@ onMounted(() => {
       <div class="chat-main">
         <div class="chat-content">
           <div v-if="!chatStore.currentConversationId" class="empty-state">
-            <div class="empty-icon">
-              <el-icon :size="64" color="#9E9D9A"><ChatDotRound /></el-icon>
-            </div>
-            <h2 class="empty-title">智能面试助手</h2>
-            <p class="empty-desc">选择功能标签或发送消息开始对话</p>
-            <div class="feature-tags-inline">
-              <div
-                v-for="tag in featureTags"
-                :key="tag.key"
-                class="feature-tag-card"
-                @click="handleTagClick(tag)"
-              >
-                <el-icon :size="28" color="#534AB7"><component :is="tag.icon" /></el-icon>
-                <span class="tag-label">{{ tag.label }}</span>
-              </div>
+            <div class="empty-hero">
+              <img class="empty-hero-img" src="/中间主插画_白底.png" alt="智能面试助手" />
             </div>
           </div>
 
@@ -420,7 +407,9 @@ onMounted(() => {
           />
         </div>
         <div v-if="!artifactsCollapsed && artifacts.length === 0" class="artifacts-empty">
-          暂无产物
+          <img class="artifacts-empty-img" src="/右侧产物空状态插画.png" alt="" />
+          <h3>暂无产物</h3>
+          <p>完成简历评估、录音分析<br />或面试题生成后<br />文件会出现在这里</p>
         </div>
         <div v-else-if="!artifactsCollapsed" class="artifacts-list">
           <div
@@ -494,8 +483,10 @@ onMounted(() => {
   min-width: 0;
   overflow: hidden;
   background:
-    radial-gradient(circle at 50% 0, var(--color-tech-glow-primary), transparent 36%),
-    var(--color-bg);
+    radial-gradient(circle at 50% 4%, rgba(124, 150, 255, 0.11), transparent 30%),
+    radial-gradient(circle at 22% 42%, rgba(195, 219, 255, 0.28), transparent 24%),
+    radial-gradient(circle at 78% 42%, rgba(206, 213, 255, 0.22), transparent 22%),
+    linear-gradient(180deg, #fbfdff 0%, #f8fbff 48%, #fbfdff 100%);
 }
 
 .artifacts-panel {
@@ -539,10 +530,39 @@ onMounted(() => {
 }
 
 .artifacts-empty {
-  padding: var(--spacing-lg);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 26px 20px;
   color: var(--color-text-placeholder);
-  font-size: var(--font-sm);
   text-align: center;
+}
+
+.artifacts-empty-img {
+  width: min(136px, 70%);
+  height: auto;
+  margin-bottom: 8px;
+  display: block;
+  user-select: none;
+  pointer-events: none;
+}
+
+.artifacts-empty h3 {
+  margin: 0;
+  color: var(--color-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.artifacts-empty p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.8;
 }
 
 .artifacts-list {
@@ -641,61 +661,68 @@ onMounted(() => {
 }
 
 .empty-state {
+  position: relative;
+  height: 100%;
+  min-height: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100%;
-  gap: var(--spacing-md);
+  padding: 36px 32px 18px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 35%, rgba(228, 238, 255, 0.72), rgba(249, 252, 255, 0.18) 36%, transparent 62%),
+    linear-gradient(180deg, rgba(252, 254, 255, 0.35), rgba(248, 251, 255, 0.6));
 }
 
-.empty-icon {
-  opacity: 0.4;
+.empty-state::before,
+.empty-state::after {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 0;
 }
 
-.empty-title {
-  font-size: var(--font-title);
-  font-weight: 700;
-  color: var(--color-text);
+.empty-state::before {
+  width: 420px;
+  height: 420px;
+  left: 5%;
+  top: 22%;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background: radial-gradient(circle, rgba(178, 198, 255, 0.16), transparent 68%);
 }
 
-.empty-desc {
-  font-size: var(--font-md);
-  color: var(--color-text-secondary);
+.empty-state::after {
+  width: 360px;
+  height: 360px;
+  right: 5%;
+  top: 24%;
+  background: radial-gradient(circle, rgba(189, 196, 255, 0.16), transparent 70%);
 }
 
-.feature-tags-inline {
+.empty-hero {
+  position: relative;
+  z-index: 1;
+  width: min(650px, 68%);
+  max-height: 80%;
   display: flex;
-  gap: var(--spacing-lg);
-  margin-top: var(--spacing-md);
-}
-
-.feature-tag-card {
-  display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-lg) var(--spacing-xl);
-  border: 1px solid var(--color-subtle-line);
-  border-radius: 16px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  background: var(--color-surface-input);
-  box-shadow: 0 10px 30px rgba(9, 9, 11, 0.04);
-  min-width: 120px;
+  justify-content: center;
+  filter: drop-shadow(0 22px 44px rgba(96, 122, 190, 0.06));
 }
 
-.feature-tag-card:hover {
-  border-color: var(--color-primary);
-  background: var(--color-primary-lighter);
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-}
-
-.tag-label {
-  font-size: var(--font-sm);
-  font-weight: 500;
-  color: var(--color-text);
+.empty-hero-img {
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  opacity: 0.94;
+  -webkit-mask-image: radial-gradient(ellipse 58% 56% at 50% 50%, #000 62%, rgba(0, 0, 0, 0.72) 78%, transparent 100%);
+  mask-image: radial-gradient(ellipse 58% 56% at 50% 50%, #000 62%, rgba(0, 0, 0, 0.72) 78%, transparent 100%);
 }
 
 .empty-conversation {
@@ -974,6 +1001,15 @@ onMounted(() => {
   background:
     radial-gradient(circle at 50% 0, rgba(79, 70, 229, 0.16), transparent 36%),
     linear-gradient(180deg, rgba(9, 10, 15, 0.84), rgba(9, 10, 15, 0.94));
+}
+
+:global(.theme-dark) .empty-state {
+  background: transparent;
+}
+
+:global(.theme-dark) .empty-hero-img {
+  mix-blend-mode: normal;
+  opacity: 0.86;
 }
 
 :global(.theme-dark) .chat-input-area,

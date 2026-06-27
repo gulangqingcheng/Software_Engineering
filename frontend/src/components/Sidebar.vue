@@ -1,10 +1,15 @@
 ﻿<script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useChatStore } from '@/stores/chat'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
+import {
+  deleteInterviewSessionApi,
+  getInterviewSessionsApi,
+  type InterviewSession,
+} from '@/api/interview'
 import { formatRelativeTime } from '@/utils'
 
 const router = useRouter()
@@ -16,21 +21,92 @@ const appStore = useAppStore()
 const sidebarWidth = computed(() =>
   appStore.sidebarCollapsed ? '64px' : 'var(--sidebar-width)'
 )
+const interviewSessions = ref<InterviewSession[]>([])
+const interviewLoading = ref(false)
+const isInInterview = computed(() => route.path.startsWith('/interview'))
+const selectedInterviewSessionId = computed(() => Number(route.query.session_id) || null)
 
 async function handleNewChat() {
   try {
     await chatStore.createConversation('新对话', 'general')
+    if (route.path !== '/') {
+      await router.push('/')
+    }
   } catch {
     // Keep the UI quiet; API errors are surfaced elsewhere.
   }
 }
 
-function handleSelectConversation(conversationId: number | string) {
+async function handleNewInterview() {
+  if (route.path !== '/interview' || route.query.session_id) {
+    await router.push('/interview')
+  }
+  window.dispatchEvent(new Event('interview-create-requested'))
+}
+
+async function handleSelectConversation(conversationId: number | string) {
   chatStore.switchConversation(conversationId)
+  if (route.path !== '/') {
+    await router.push('/')
+  }
 }
 
 function goToAdmin() {
   router.push('/admin')
+}
+
+function formatInterviewType(value: string) {
+  const map: Record<string, string> = {
+    technical: '技术面试',
+    behavioral: '行为面试',
+    comprehensive: '综合面试',
+  }
+  return map[value] || value
+}
+
+function formatDifficulty(value: string) {
+  const map: Record<string, string> = {
+    easy: '基础',
+    medium: '进阶',
+    hard: '深入',
+  }
+  return map[value] || value
+}
+
+function formatInterviewStatus(value: string) {
+  if (value === 'finished') return '已结束'
+  if (value === 'in_progress') return '进行中'
+  return '未开始'
+}
+
+async function loadInterviewSessions() {
+  if (!isInInterview.value) {
+    interviewSessions.value = []
+    return
+  }
+  interviewLoading.value = true
+  try {
+    const res = await getInterviewSessionsApi({
+      page: 1,
+      page_size: 30,
+    })
+    interviewSessions.value = res.data?.items || (res.data as any)?.data || []
+  } finally {
+    interviewLoading.value = false
+  }
+}
+
+async function handleSelectInterviewSession(item: InterviewSession) {
+  await router.push({
+    path: '/interview',
+    query: {
+      session_id: String(item.id),
+    },
+  })
+}
+
+function handleInterviewHistoryUpdated() {
+  loadInterviewSessions()
 }
 
 const isInAdmin = computed(() => route.path.startsWith('/admin'))
@@ -50,6 +126,26 @@ async function handleDeleteConversation(e: Event, conversationId: number | strin
   }
 }
 
+async function handleDeleteInterviewSession(e: Event, sessionId: number) {
+  e.stopPropagation()
+  try {
+    await ElMessageBox.confirm('确定要删除这条面试记录吗？删除后不可恢复。', '删除面试', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    await deleteInterviewSessionApi(sessionId)
+    interviewSessions.value = interviewSessions.value.filter((item) => item.id !== sessionId)
+    if (selectedInterviewSessionId.value === sessionId) {
+      await router.push('/interview')
+      window.dispatchEvent(new Event('interview-create-requested'))
+    }
+    ElMessage.success('面试记录已删除')
+  } catch {
+    // User canceled or deletion failed.
+  }
+}
+
 function plainPreview(text?: string | null) {
   if (!text) return '暂无消息'
   return text
@@ -58,11 +154,25 @@ function plainPreview(text?: string | null) {
     .replace(/\s+/g, ' ')
     .trim() || '暂无消息'
 }
+
+watch(
+  () => route.path,
+  loadInterviewSessions,
+)
+
+onMounted(() => {
+  loadInterviewSessions()
+  window.addEventListener('interview-history-updated', handleInterviewHistoryUpdated)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('interview-history-updated', handleInterviewHistoryUpdated)
+})
 </script>
 
 <template>
   <aside class="sidebar" :style="{ width: sidebarWidth }">
-    <div v-if="!appStore.sidebarCollapsed" class="sidebar-header">
+    <div v-if="!appStore.sidebarCollapsed && !isInInterview" class="sidebar-header">
       <el-button
         type="primary"
         :icon="'Plus'"
@@ -73,7 +183,18 @@ function plainPreview(text?: string | null) {
       </el-button>
     </div>
 
-    <div v-if="!appStore.sidebarCollapsed" class="conversations-section">
+    <div v-if="!appStore.sidebarCollapsed && isInInterview" class="sidebar-header">
+      <el-button
+        type="primary"
+        :icon="'Plus'"
+        class="new-chat-btn"
+        @click="handleNewInterview()"
+      >
+        新建面试
+      </el-button>
+    </div>
+
+    <div v-if="!appStore.sidebarCollapsed && !isInInterview" class="conversations-section">
       <div class="section-title">对话历史</div>
 
       <div class="conversations-list">
@@ -106,6 +227,43 @@ function plainPreview(text?: string | null) {
           <div class="conv-meta">
             <span class="conv-count">共 {{ conv.message_count }} 条</span>
           </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div v-if="!appStore.sidebarCollapsed && isInInterview" class="conversations-section">
+      <div class="section-title">面试历史</div>
+
+      <div class="interview-history-list full">
+        <div v-if="interviewSessions.length === 0" class="interview-empty">
+          暂无面试记录
+        </div>
+        <div
+          v-for="item in interviewSessions"
+          :key="item.id"
+          class="interview-history-item"
+          :class="{ active: selectedInterviewSessionId === item.id }"
+          role="button"
+          tabindex="0"
+          @click="handleSelectInterviewSession(item)"
+          @keydown.enter.prevent="handleSelectInterviewSession(item)"
+        >
+          <div class="interview-header flex-between">
+            <span class="interview-title text-ellipsis">{{ item.title }}</span>
+            <div class="interview-header-actions">
+              <strong v-if="item.total_score != null">{{ item.total_score }}/100</strong>
+              <el-icon
+                class="conv-delete-btn interview-delete-btn"
+                :size="14"
+                @click="handleDeleteInterviewSession($event, item.id)"
+              ><Delete /></el-icon>
+            </div>
+          </div>
+          <span class="interview-meta text-ellipsis">
+            {{ formatInterviewType(item.interview_type) }} · {{ formatDifficulty(item.difficulty) }} ·
+            {{ formatInterviewStatus(item.status) }}
+          </span>
         </div>
       </div>
     </div>
@@ -180,6 +338,95 @@ function plainPreview(text?: string | null) {
   flex: 1;
   overflow-y: auto;
   padding: 0 var(--spacing-sm);
+}
+
+.interview-history-section {
+  border-top: 1px solid var(--color-border-light);
+  padding-top: 4px;
+  max-height: 42%;
+  min-height: 132px;
+  display: flex;
+  flex-direction: column;
+}
+
+.history-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.interview-history-list {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--spacing-sm) var(--spacing-sm);
+}
+
+.interview-history-list.full {
+  flex: 1;
+  padding: 0 var(--spacing-sm);
+}
+
+.interview-empty {
+  padding: 12px var(--spacing-sm);
+  color: var(--color-text-placeholder);
+  font-size: var(--font-xs);
+}
+
+.interview-history-item {
+  width: 100%;
+  min-height: 72px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+  display: grid;
+  gap: 5px;
+  margin-bottom: 2px;
+  padding: 10px 11px;
+  text-align: left;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.interview-history-item:hover,
+.interview-history-item.active {
+  background: var(--color-primary-lighter);
+}
+
+.interview-header {
+  min-width: 0;
+  gap: 8px;
+}
+
+.interview-title {
+  font-size: var(--font-sm);
+  font-weight: 500;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.interview-meta {
+  color: var(--color-text-secondary);
+  font-size: var(--font-xs);
+  line-height: 1.4;
+}
+
+.interview-history-item strong {
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.interview-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.interview-history-item:hover .interview-delete-btn {
+  opacity: 1;
 }
 
 .empty-state {

@@ -49,6 +49,9 @@ tmp-edge-dom.html
 ~$*.docx
 *.wbk
 
+# Markdown files
+*.md
+
 # Competition packaging artifacts excluded from source submission
 传智杯项目/
 传智杯项目.zip
@@ -64,3 +67,6 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# WorkBuddy local data
+.workbuddy/

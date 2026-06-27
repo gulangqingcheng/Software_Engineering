@@ -11,13 +11,13 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/login',
     name: 'Login',
-    component: () => import('@/views/LoginView.vue'),
+    component: () => import('@/views/AuthView.vue'),
     meta: { guest: true },
   },
   {
     path: '/register',
     name: 'Register',
-    component: () => import('@/views/RegisterView.vue'),
+    component: () => import('@/views/AuthView.vue'),
     meta: { guest: true },
   },
   {
