@@ -35,6 +35,11 @@ frontend/dist/
 dist/
 *.tsbuildinfo
 
+# Android build artifacts
+mobile_flutter/android/build/
+mobile_flutter/android/.gradle/
+mobile_flutter/build/
+
 # Local caches and generated artifacts
 huggingface_cache/
 .cache/
@@ -43,7 +48,11 @@ artifacts/
 tmp_*_render/
 tmp-edge-profile*/
 tmp-edge-dom.html
+tmp_*/
 *.log
+
+# WorkBuddy local memory (should not be committed)
+.workbuddy/
 
 # Office temporary files
 ~$*.docx
