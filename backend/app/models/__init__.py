@@ -11,6 +11,7 @@ from app.models.recording import InterviewRecording
 from app.models.question import InterviewQuestion
 from app.models.interview import InterviewSession, InterviewTurn
 from app.models.interview_guide import InterviewGuide
+from app.models.interview import InterviewSession, InterviewTurn
 from app.models.agent_log import AgentLog
 
 __all__ = [
@@ -24,5 +25,7 @@ __all__ = [
     "InterviewSession",
     "InterviewTurn",
     "InterviewGuide",
+    "InterviewSession",
+    "InterviewTurn",
     "AgentLog",
 ]
