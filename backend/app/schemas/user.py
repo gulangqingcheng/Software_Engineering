@@ -22,6 +22,13 @@ class UserLoginRequest(BaseModel):
     password: str = Field(..., description="密码")
 
 
+class ForgotPasswordRequest(BaseModel):
+    """找回密码请求：通过用户名和注册邮箱重置密码"""
+    username: str = Field(..., min_length=3, max_length=64, description="用户名")
+    email: EmailStr = Field(..., description="注册邮箱")
+    new_password: str = Field(..., min_length=6, max_length=128, description="新密码")
+
+
 # ── Token 响应 ──
 class TokenResponse(BaseModel):
     """JWT Token 响应"""

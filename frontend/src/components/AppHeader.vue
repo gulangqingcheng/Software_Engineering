@@ -1,13 +1,20 @@
 ﻿<script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const avatarTimestamp = ref(Date.now())
 const userMenuVisible = ref(false)
+const activeWorkspace = computed(() => {
+  if (route.path.startsWith('/interview')) return 'interview'
+  if (route.path.startsWith('/my-questions')) return 'questions'
+  if (route.path.startsWith('/profile')) return 'profile'
+  return 'chat'
+})
 
 watch(
   () => authStore.user?.avatar_url,
@@ -30,6 +37,14 @@ function goToProfile() {
 function goToMyQuestions() {
   userMenuVisible.value = false
   router.push('/my-questions')
+}
+
+function goToChat() {
+  router.push('/')
+}
+
+function goToInterview() {
+  router.push('/interview')
 }
 
 function toggleUserMenu() {
@@ -67,6 +82,41 @@ onBeforeUnmount(() => {
       <span class="app-title">智能面试助手</span>
     </div>
 
+    <nav class="workspace-tabs" aria-label="工作区切换">
+      <button
+        class="workspace-tab"
+        :class="{ active: activeWorkspace === 'chat' }"
+        type="button"
+        @click="goToChat"
+      >
+        智能对话
+      </button>
+      <button
+        class="workspace-tab"
+        :class="{ active: activeWorkspace === 'interview' }"
+        type="button"
+        @click="goToInterview"
+      >
+        AI 面试
+      </button>
+      <button
+        class="workspace-tab"
+        :class="{ active: activeWorkspace === 'questions' }"
+        type="button"
+        @click="goToMyQuestions"
+      >
+        我的题库
+      </button>
+      <button
+        class="workspace-tab"
+        :class="{ active: activeWorkspace === 'profile' }"
+        type="button"
+        @click="goToProfile"
+      >
+        个人中心
+      </button>
+    </nav>
+
     <div class="header-right">
       <div class="user-menu-wrap" @click.stop>
         <div class="user-info" @click="toggleUserMenu">
@@ -77,14 +127,6 @@ onBeforeUnmount(() => {
           <el-icon :size="12"><ArrowDown /></el-icon>
         </div>
         <div v-if="userMenuVisible" class="user-menu">
-          <button class="user-menu-item" @click="goToProfile">
-            <el-icon><User /></el-icon>
-            <span>个人中心</span>
-          </button>
-          <button class="user-menu-item" @click="goToMyQuestions">
-            <el-icon><Collection /></el-icon>
-            <span>我的题库</span>
-          </button>
           <button class="user-menu-item danger" @click="handleLogout">
             <el-icon><SwitchButton /></el-icon>
             <span>退出登录</span>
@@ -111,6 +153,17 @@ onBeforeUnmount(() => {
   z-index: 5;
 }
 
+.app-header::after {
+  content: "";
+  position: absolute;
+  left: var(--sidebar-width);
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.08), transparent);
+  pointer-events: none;
+}
+
 .header-left {
   display: flex;
   align-items: center;
@@ -130,6 +183,60 @@ onBeforeUnmount(() => {
   font-weight: 700;
   color: var(--color-text);
   letter-spacing: 0;
+}
+
+.workspace-tabs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 56px;
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  height: var(--header-height);
+  padding: 0;
+}
+
+.workspace-tab {
+  position: relative;
+  min-width: 104px;
+  height: var(--header-height);
+  padding: 0 6px;
+  color: var(--color-text-secondary);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: 0;
+  transition: color 0.18s ease;
+}
+
+.workspace-tab::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 999px;
+  background: transparent;
+  transform: scaleX(0.5);
+  opacity: 0;
+  transition: background 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
+}
+
+.workspace-tab:hover {
+  color: var(--color-primary);
+}
+
+.workspace-tab.active {
+  color: var(--color-primary);
+  font-weight: 750;
+}
+
+.workspace-tab.active::after {
+  background: linear-gradient(90deg, var(--color-primary), var(--color-accent));
+  opacity: 1;
+  transform: scaleX(1);
 }
 
 .header-right {
@@ -253,12 +360,6 @@ onBeforeUnmount(() => {
   background: var(--color-primary-lighter);
 }
 
-.user-menu-item.danger {
-  border-top: 1px solid var(--color-border-light);
-  margin-top: 4px;
-  border-radius: 0 0 8px 8px;
-}
-
 .user-info:hover {
   background: var(--color-surface-glass-strong);
   box-shadow: 0 10px 24px rgba(36, 38, 66, 0.08);
@@ -275,9 +376,43 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 768px) {
+  .app-header {
+    padding: 0 12px;
+  }
+
   .app-title,
   .user-name {
     display: none;
+  }
+
+  .workspace-tabs {
+    position: static;
+    transform: none;
+    flex: 1;
+    justify-content: center;
+    height: 36px;
+    padding: 0;
+    margin-left: var(--spacing-sm);
+    gap: 10px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .workspace-tab {
+    min-width: auto;
+    height: 36px;
+    padding: 0 4px;
+    border-radius: 10px;
+    border-bottom: 1px solid transparent;
+    font-size: 12px;
+  }
+
+  .workspace-tab::after {
+    left: 10px;
+    right: 10px;
   }
 }
 
@@ -286,9 +421,35 @@ onBeforeUnmount(() => {
   border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
+:global(.theme-dark) .app-header::after {
+  background: linear-gradient(90deg, transparent, rgba(99, 102, 241, 0.16), transparent);
+}
+
 :global(.theme-dark) .user-info {
   background: rgba(22, 24, 34, 0.72);
   border-color: rgba(255, 255, 255, 0.08);
+}
+
+:global(.theme-dark) .workspace-tab:hover {
+  color: var(--color-primary-light);
+}
+
+:global(.theme-dark) .workspace-tabs {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:global(.theme-dark) .workspace-tab.active {
+  color: var(--color-primary-light);
+}
+
+@media (max-width: 768px) {
+  :global(.theme-dark) .workspace-tabs {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
 }
 
 :global(.theme-dark) .user-menu {

@@ -16,6 +16,7 @@ from app.api import (
     admin_router,
     auth_router,
     chat_router,
+    interview_router,
     profile_router,
     question_router,
     recording_router,
@@ -29,6 +30,8 @@ from app.models import (  # noqa: F401 确保所有 ORM 模型注册到 Base.met
     InterviewGuide,
     InterviewQuestion,
     InterviewRecording,
+    InterviewSession,
+    InterviewTurn,
     Message,
     Resume,
     User,
@@ -71,6 +74,32 @@ def ensure_schema_compatibility() -> None:
                 else:
                     conn.execute(text(f"ALTER TABLE user_profiles ADD COLUMN {column} TEXT NULL"))
 
+    if inspector.has_table("interview_sessions"):
+        session_columns = {col["name"] for col in inspector.get_columns("interview_sessions")}
+        session_extra_columns = {
+            "conversation_id": "INT NULL",
+            "updated_at": "DATETIME NULL DEFAULT CURRENT_TIMESTAMP",
+        }
+        with engine.begin() as conn:
+            for column, column_type in session_extra_columns.items():
+                if column not in session_columns:
+                    if engine.dialect.name == "mysql":
+                        conn.execute(text(f"ALTER TABLE interview_sessions ADD COLUMN {column} {column_type}"))
+                        if column == "conversation_id":
+                            conn.execute(text("CREATE INDEX ix_interview_sessions_conversation_id ON interview_sessions (conversation_id)"))
+                    else:
+                        conn.execute(text(f"ALTER TABLE interview_sessions ADD COLUMN {column} INTEGER NULL" if column == "conversation_id" else f"ALTER TABLE interview_sessions ADD COLUMN {column} DATETIME NULL"))
+
+    if inspector.has_table("interview_turns"):
+        turn_columns = {col["name"] for col in inspector.get_columns("interview_turns")}
+        if "recording_id" not in turn_columns:
+            with engine.begin() as conn:
+                if engine.dialect.name == "mysql":
+                    conn.execute(text("ALTER TABLE interview_turns ADD COLUMN recording_id INT NULL"))
+                    conn.execute(text("CREATE INDEX ix_interview_turns_recording_id ON interview_turns (recording_id)"))
+                else:
+                    conn.execute(text("ALTER TABLE interview_turns ADD COLUMN recording_id INTEGER NULL"))
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -107,26 +136,32 @@ async def lifespan(app: FastAPI):
         from app.services.rag_service import RAGService
         from app.services.knowledge_loader import KnowledgeLoader
 
-        # 清空旧数据，避免 embedding_function 配置冲突
-        if os.path.exists(settings.CHROMA_PERSIST_DIR):
+        # 默认复用已有向量库，避免每次启动都在 CPU 上重算全部 embedding。
+        if settings.KNOWLEDGE_REBUILD_ON_STARTUP and os.path.exists(settings.CHROMA_PERSIST_DIR):
             shutil.rmtree(settings.CHROMA_PERSIST_DIR, ignore_errors=True)
-            print("[启动] 已清理旧的 ChromaDB 数据")
+            print("[启动] 已按配置清理旧的 ChromaDB 数据")
 
         # 创建 RAGService（内部会自动重建持久化目录和 collection）
         rag = RAGService()
+        existing_count = rag.collection.count()
 
-        # 加载知识库文档
-        loader = KnowledgeLoader()
-        loader._rag = rag  # 复用同一个 RAGService 实例
-        kb_stats = loader.load_all()
-        if kb_stats["total_chunks"] > 0:
-            print(
-                f"[启动] 知识库加载完成: "
-                f"{kb_stats['total_files']} 个文件, "
-                f"{kb_stats['total_chunks']} 个文档块"
-            )
+        if not settings.KNOWLEDGE_AUTO_LOAD:
+            print("[启动] 已关闭知识库自动加载")
+        elif existing_count > 0 and not settings.KNOWLEDGE_REBUILD_ON_STARTUP:
+            print(f"[启动] 检测到已有知识库向量 {existing_count} 条，跳过重复加载")
         else:
-            print("[启动] 知识库为空，跳过加载 (请向 knowledge_base/ 添加 .md/.txt 文件)")
+            # 加载知识库文档
+            loader = KnowledgeLoader()
+            loader._rag = rag  # 复用同一个 RAGService 实例
+            kb_stats = loader.load_all()
+            if kb_stats["total_chunks"] > 0:
+                print(
+                    f"[启动] 知识库加载完成: "
+                    f"{kb_stats['total_files']} 个文件, "
+                    f"{kb_stats['total_chunks']} 个文档块"
+                )
+            else:
+                print("[启动] 知识库为空，跳过加载 (请向 knowledge_base/ 添加 .md/.txt 文件)")
     except Exception as e:
         print(f"[启动] 知识库加载失败（不影响主功能）: {e}")
 
@@ -180,6 +215,7 @@ app.include_router(chat_router)
 app.include_router(resume_router)
 app.include_router(recording_router)
 app.include_router(question_router)
+app.include_router(interview_router)
 app.include_router(profile_router)
 app.include_router(admin_router)
 

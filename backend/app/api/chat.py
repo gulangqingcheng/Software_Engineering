@@ -131,7 +131,22 @@ def _is_audio_file(file_url: str | None) -> bool:
     if not file_url:
         return False
     return os.path.splitext(file_url)[1].lower() in {
-        ".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".mp4", ".avi", ".mov", ".mkv", ".webm"
+        ".mp3",
+        ".wav",
+        ".m4a",
+        ".aac",
+        ".ogg",
+        ".opus",
+        ".flac",
+        ".mp4",
+        ".avi",
+        ".mov",
+        ".mkv",
+        ".webm",
+        ".wmv",
+        ".flv",
+        ".mpeg",
+        ".mpg",
     }
 
 
@@ -1258,11 +1273,18 @@ async def upload_file(
 
     # 生成唯一文件名
     ext = Path(file.filename).suffix if file.filename else ""
+    normalized_ext = ext.lstrip(".").lower()
+
     unique_name = f"{uuid.uuid4().hex}{ext}"
     file_path = upload_dir / unique_name
 
     # 保存文件
     content = await file.read()
+    if len(content) > settings.CHAT_MAX_UPLOAD_SIZE:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"文件大小超过限制 {settings.CHAT_MAX_UPLOAD_SIZE // 1024 // 1024}MB",
+        )
     with open(file_path, "wb") as f:
         f.write(content)
 
@@ -1274,7 +1296,7 @@ async def upload_file(
             "file_url": file_url,
             "file_name": file.filename,
             "file_size": len(content),
-            "file_type": ext.lstrip(".").lower(),
+            "file_type": normalized_ext,
         },
         message="文件上传成功",
     )

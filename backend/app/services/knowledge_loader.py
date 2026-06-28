@@ -56,7 +56,8 @@ class KnowledgeLoader:
 
         # 复用同一个 RAGService 实例，避免多 PersistentClient 锁冲突
         from app.services.rag_service import RAGService
-        self._rag = RAGService()
+        if not hasattr(self, "_rag"):
+            self._rag = RAGService()
 
         # 遍历所有支持的文件
         for ext in self.SUPPORTED_EXTENSIONS:
@@ -112,9 +113,11 @@ class KnowledgeLoader:
 
         # 4. 构造元数据
         category = self._infer_category(file_path, content)
+        subcategory = self._infer_subcategory(file_path)
         metadatas = [{
             "source": file_path.name,
             "category": category,
+            "subcategory": subcategory,
             "relative_path": str(file_path.relative_to(self.kb_dir)),
         } for _ in chunks]
 
@@ -215,7 +218,12 @@ class KnowledgeLoader:
         ├── question_bank/     -> category = "题库"
         └── resume_templates/  -> category = "简历模板"
         """
-        dir_name = file_path.parent.name
+        try:
+            parts = file_path.relative_to(self.kb_dir).parts
+        except ValueError:
+            parts = file_path.parts
+
+        dir_name = parts[0] if len(parts) > 1 else file_path.parent.name
 
         category_map = {
             "interview_guide": "面试技巧",
@@ -224,9 +232,20 @@ class KnowledgeLoader:
             "company_info": "企业信息",
             "templates": "模板",
             "career_guide": "职业规划",
+            "source_index": "来源索引",
         }
 
         return category_map.get(dir_name, dir_name)
+
+    def _infer_subcategory(self, file_path: Path) -> str:
+        """Return the second-level folder as a lightweight retrieval hint."""
+        try:
+            parts = file_path.relative_to(self.kb_dir).parts
+        except ValueError:
+            return file_path.parent.name
+        if len(parts) >= 3:
+            return parts[1]
+        return ""
 
     def _write_to_chromadb(
         self,

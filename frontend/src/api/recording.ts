@@ -20,6 +20,20 @@ export function getRecordingStatusApi(recordingId: number): Promise<APIResponse<
 }
 
 /**
+ * 获取录音详情
+ */
+export function getRecordingDetailApi(recordingId: number): Promise<APIResponse<Recording>> {
+  return request.get(`/v1/recording/${recordingId}`)
+}
+
+/**
+ * 获取录音分析结果
+ */
+export function getRecordingAnalysisApi(recordingId: number): Promise<APIResponse<RecordingResult>> {
+  return request.get(`/v1/recording/${recordingId}/analysis`)
+}
+
+/**
  * 获取录音分析结果
  */
 export function getRecordingResultApi(recordingId: number): Promise<APIResponse<RecordingResult>> {

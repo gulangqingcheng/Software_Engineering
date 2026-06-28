@@ -78,6 +78,7 @@ class Settings(BaseSettings):
     # ── 文件上传配置 ──
     UPLOAD_DIR: str = str(BASE_DIR / "uploads")
     MAX_UPLOAD_SIZE: int = 50 * 1024 * 1024  # 50MB
+    CHAT_MAX_UPLOAD_SIZE: int = 100 * 1024 * 1024  # 100MB
     ALLOWED_AUDIO_TYPES: list[str] = ["audio/wav", "audio/mp3", "audio/m4a", "audio/webm"]
     ALLOWED_RESUME_TYPES: list[str] = [
         "application/pdf",
@@ -89,6 +90,8 @@ class Settings(BaseSettings):
     CHROMA_PERSIST_DIR: str = str(BASE_DIR / "chroma_db")
     CHROMA_COLLECTION_NAME: str = "interview_knowledge"
     CHROMA_SIMILARITY_THRESHOLD: float = 0.7
+    KNOWLEDGE_AUTO_LOAD: bool = True
+    KNOWLEDGE_REBUILD_ON_STARTUP: bool = False
 
     # ── 面试题生成配置 ──
     MAX_QUESTIONS_PER_REQUEST: int = 10

@@ -17,6 +17,7 @@ from app.database import get_db
 from app.models.user import User
 from app.schemas.common import APIResponse, ErrorResponse
 from app.schemas.user import (
+    ForgotPasswordRequest,
     LoginResponse,
     RefreshTokenRequest,
     TokenResponse,
@@ -172,6 +173,26 @@ async def login(request: UserLoginRequest, db: Session = Depends(get_db)):
         ),
         message="登录成功",
     )
+
+
+@router.post("/forgot-password", response_model=APIResponse[None])
+async def forgot_password(
+    request: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    """通过用户名和注册邮箱找回密码"""
+    username = request.username.strip()
+    email = request.email.strip().lower()
+    user = db.query(User).filter(User.username == username).first()
+    if not user or (user.email or "").strip().lower() != email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="用户名或邮箱不匹配",
+        )
+
+    user.password_hash = hash_password(request.new_password)
+    db.commit()
+    return APIResponse(data=None, message="密码已重置，请使用新密码登录")
 
 
 @router.post("/refresh", response_model=APIResponse[TokenResponse])
